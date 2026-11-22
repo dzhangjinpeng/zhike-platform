@@ -1272,8 +1272,8 @@ const WHY_MODELS=[
 ];
 
 const STU_PROMPTS=[
-  {id:"p1",title:"① 标准一键生成采购大屏",tag:"课中主用",get text(){return this._t.replace(/康佳医疗/g,CV().co)},_t:"请基于已清洗的 3 张康佳医疗采购数据表，生成《康佳医疗采购分析可视化综合大屏》。\n指标口径要求：\n1) 采购金额占营业收入比重 = 采购金额 ÷ 营业收入总额 × 100%；\n2) 价格偏离度 = (采购单价 − 市场价格) ÷ 市场价格 × 100%；\n3) 质量合格率 = 合格数量 ÷ 采购数量 × 100%；\n4) 及时交付率 = 及时交付数量 ÷ 采购数量 × 100%。\n请同时说明每张图表为何选用该图表类型。"},
-  {id:"p2",title:"② 发现核对不一致后的精准订正",tag:"核对排错",get text(){return this._t.replace("{INV}",CV().inv)},_t:"平台核对程序提示「采购金额占营业收入比重」与标准值存在差异（当前算出 {INV}%）。请检查分子分母是否写反，改为「原材料采购金额 ÷ 营业收入总额 × 100%」重新计算并生成大屏 v2。"},
+  {id:"p1",title:"① 标准一键生成采购大屏",tag:"课中主用",get text(){return this._t.replace(/康佳医疗/g,CV().co)},_t:"请基于已清洗的 3 张康佳医疗采购数据表，生成《康佳医疗采购分析可视化综合大屏》。\n指标口径要求：\n1) 采购金额占营业收入比重 = （自己写出分子）÷（自己写出分母）× 100%；\n2) 价格偏离度 = (采购单价 − 市场价格) ÷ 市场价格 × 100%；\n3) 质量合格率 = 合格数量 ÷ 采购数量 × 100%；\n4) 及时交付率 = 及时交付数量 ÷ 采购数量 × 100%。\n请同时说明每张图表为何选用该图表类型。"},
+  {id:"p2",title:"② 发现核对不一致后的精准订正",tag:"核对排错",get text(){return this._t.replace("{INV}",CV().inv)},_t:"平台核对程序提示「采购金额占营业收入比重」与标准值存在差异（当前算出 {INV}%）。请检查分子分母是否写反，并按我订正后的口径重新计算：采购金额占营业收入比重 =（写出你订正后的公式）× 100%，生成大屏 v2。"},
   {id:"p3",title:"③ 追问 AI 图表选型依据",tag:"选图诊断",get text(){const v=CV();return `请逐一解释：为什么 ${v.first}–${v.last} 年采购金额用折线图而不用饼图？为什么前 5 名供应商用横向条形图而不用折线图？为什么合格率用截断刻度的柱状图？`}},
   {id:"p4",title:"④ 供应商风险与合规采购建议框架",tag:"决策分析",get text(){return this._t.replace("{MIN}",CV().minName+" "+CV().minVal)},_t:"请基于客观核对通过后的指标（严禁删改或美化 {MIN}% 低合格率数据），分别从质量管控、议价优势、区域集中度三个维度，给我列出分析要点框架（不要代写完整段落）。"}
 ];
@@ -1354,7 +1354,7 @@ const KD=[
   {id:"z1",lv:"重点",title:"四大指标口径计算",kp:"偏离度 · 合格率 · 交付率 · 营收占比",ai:"学生自述口径，计算层按字面公式计算，AI 不代算",step:2},
   {id:"z2",lv:"重点",title:"财务图表选型",kp:"大屏 10 项：趋势 / 排名 / 占比 / 区域",ai:"AI 选图双图诊断：推荐图与误用图同屏对比",step:2},
   {id:"n1",lv:"难点",title:"营收占比分子分母",kp:"分子分母最容易写反",get ai(){return `按错口径生成 → 程序核对标红 ${CV().inv}% → 学生自主订正`},step:3},
-  {id:"n2",lv:"难点",title:"数据背后的风险研判",kp:"从指标结果走向管理决策",ai:"AI 先标风险 + 仿真推演量化“如果……会怎样”",step:4}
+  {id:"n2",lv:"难点",title:"采购整体分析与结论",kp:"把分散的指标串成管理判断",ai:"AI 先标风险 + 仿真推演 + 整体结论与 AI 参考逐维度对照",step:4}
 ];
 const kdTag=lv=>`<span class="kd-tag ${lv==="难点"?"nd":"zd"}">${lv}</span>`;
 function kdStrip(step){
@@ -1395,9 +1395,10 @@ function kdReal(k,isStu){
   if(k.id==="z2")return {pre:R.pre[4],post:R.post[4],label:"课前 → 课后测正确率"};
   if(k.id==="n1")return {pre:R.pre[3],post:R.post[3],label:"课前 → 课后测正确率"};
   // 风险研判：看实训里完成仿真推演、答题板全对的比例
-  if(isStu)return {pre:null,post:S.submitted?100:S.step>=5?60:null,label:S.submitted?"已提交答题板":S.step>=5?"已完成推演":"尚未推演",only:true};
-  const J=stuNow(),sim=J.filter(x=>x.step>=5).length,all=J.filter(x=>x.board_all).length;
-  return {pre:pctN(sim,J.length),post:pctN(all,J.length),label:`完成推演 ${sim} 人 → 答题板全对 ${all} 人`};
+  // 整体分析：看整体结论覆盖了几个维度（6 个维度，程序判定）
+  if(isStu)return {pre:null,post:S.ov?Math.round(S.ov.score/6*100):null,label:S.ov?`整体结论覆盖 ${S.ov.score} / 6 个维度`:"还没写整体结论",only:true};
+  const J=stuNow(),W=J.filter(x=>x.overall!=null),full=W.filter(x=>x.overall>=5).length,avg=W.length?W.reduce((a,x)=>a+x.overall,0)/W.length:null;
+  return {pre:null,post:avg==null?null:avg/6*100,label:W.length?`已写 ${W.length} 人 · 平均覆盖 ${avg.toFixed(1)} / 6 维度 · 完整 ${full} 人`:"还没有学生写整体结论"};
 }
 function kdBoard(){
   return `<div class="card"><div class="card-h sep"><h3>教学重难点突破</h3><span class="sp"></span><span class="hint">按课前测、课后测和实训记录实时统计</span></div>
@@ -1677,6 +1678,7 @@ function renderTopNav(){
   $("#navCur").textContent=curNav?curNav[1]:"";
   $("#roleS").classList.toggle("on",S.role==="s");
   $("#roleT").classList.toggle("on",S.role==="t");
+  {const seg=document.querySelector('.seg[aria-label="切换端"]');if(seg)seg.hidden=!demoOK();}
   const myName=ME&&ME.name||"我";
   $("#meName").textContent=S.role==="s"?myName:"会计老师";
   $("#meAv").textContent=S.role==="s"?myName[0]:"师";
@@ -1764,13 +1766,14 @@ function portalView(isStu){
   return `<div class="page-shell">
   <section class="hero-light">
     <div>
-      <h2>智慧教育 · 财务大数据 AI 实训平台</h2>
-      <p>打通「课前视频与知识点先学 → 课中 AI 选图诊断与机房监控 → 课后复盘」及全流程课程思政闭环。</p>
+      <h2>${isStu?`你好，${esc((ME&&ME.name)||"同学")}`:"智慧教育 · 财务大数据 AI 实训平台"}</h2>
+      <p>${isStu?`本次任务：${esc(C().company)}采购分析。按「课前看资料、做课前测 → 课中 AI 生成大屏并核对 → 课后测评」三步完成。`:"打通「课前视频与知识点先学 → 课中 AI 选图诊断与机房监控 → 课后复盘」及全流程课程思政闭环。"}</p>
     </div>
     <div class="hero-metrics">
       <div class="hero-stat"><b class="num" style="color:var(--brand)">${isStu?doneCnt+"/"+RES_LIST.length:T?T.stats.generated+"/"+T.joined:"—"}</b><span>${isStu?"课前资源已看":"已生成大屏"}</span></div>
       <div class="hero-stat"><b class="num" style="color:var(--mint-ink)">${isStu?(S.preDone?S.preScore+"分":"待测"):tGain()}</b><span>${isStu?"课前测成绩":"班级均分提升"}</span></div>
-      <a class="btn pri lg" href="#${isStu?"s-class":"t-home"}">${ic("ai",15)}${isStu?"开始 AI 实训":"进入 AI 工作台"}</a>
+      ${isStu?(()=>{const nx=!S.preDone?(doneCnt?["#s-pre","下一步：做课前测"]:["#s-res","第一步：看课前资料"]):!S.submitted?["#s-class",S.vers.length?"继续 AI 实训":"开始 AI 实训"]:!S.postDone?["#s-post","最后一步：课后测评"]:["#s-post","查看我的学习报告"];
+        return `<a class="btn pri lg" href="${nx[0]}">${ic("ai",15)}${nx[1]}</a>`})():`<a class="btn pri lg" href="#t-home">${ic("ai",15)}进入 AI 工作台</a>`}
     </div>
   </section>
 
@@ -1802,7 +1805,7 @@ function portalView(isStu){
 
     <div class="card">
       <div class="card-h">
-        <h3>${S.portalNewsTab==="news"?"教学要闻":"通知公告"}</h3>
+        <h3>教学动态</h3>
         <span class="sp"></span>
         <div class="utabs" style="padding:2px">
           <button class="${S.portalNewsTab==="news"?"on":""}" style="height:25px;font-size:13px;padding:0 10px" data-pntab="news">教学要闻</button>
@@ -1824,7 +1827,7 @@ function portalView(isStu){
         </div>
         <div class="prof-nums">
           ${isStu
-            ?`<div><b class="num">${doneCnt}/${RES_LIST.length}</b><span>已看资源</span></div><div><b class="num">${S.preDone?S.preScore:"—"}</b><span>课前测</span></div><div><b class="num">${S.vers.length?"v"+S.vers.length:"待建"}</b><span>大屏版</span></div>`
+            ?`<div><b class="num">${doneCnt}/${RES_LIST.length}</b><span>已看资源</span></div><div><b class="num">${S.preDone?S.preScore:"—"}</b><span>课前测</span></div><div><b class="num">${S.vers.length?"v"+S.vers.length:"未生成"}</b><span>大屏版本</span></div>`
             :`<div><b class="num">${T?T.joined+"/"+T.roster:"—"}</b><span>已签到</span></div><div><b class="num">${QZ()?QZ().pre.submitted:"—"}</b><span>交课前测</span></div><div><b class="num" style="color:var(--sz)">${tAlertN()}</b><span>待处理预警</span></div>`}
         </div>
       </div>
@@ -2274,7 +2277,7 @@ function courseView(isStu){
     <div class="c-goal"><div><b>知识目标</b>${sel.goal[0]}</div><div><b>能力目标</b>${sel.goal[1]}</div><div><b>素养目标</b>${sel.goal[2]}</div></div>
     <div class="c-sec">${kdTag("重点")}教学重点</div><div style="font-size:14.5px;color:var(--ink-2);line-height:1.7">${sel.kd.z}</div>
     <div class="c-sec">${kdTag("难点")}教学难点</div><div style="font-size:14.5px;color:var(--ink-2);line-height:1.7">${sel.kd.n}</div>
-    <div class="c-sec">${ic("ai",13)}AI 应用点</div><ul class="c-list">${sel.ai.map(x=>`<li>${x}</li>`).join("")}</ul>
+    ${isStu?"":`<div class="c-sec">${ic("ai",13)}AI 应用点</div><ul class="c-list">${sel.ai.map(x=>`<li>${x}</li>`).join("")}</ul>`}
     <div class="c-sec">${ic("data",13)}实训情境</div><div style="font-size:14.5px;color:var(--ink-2)">${sel.scene}</div>
     ${sel.now?(()=>{const m=aiData("mentorData","/api/teacher/mentor");const M=m&&m.mentor;return M?`<div class="c-sec">${ic("shield",13)}企业岗位标准（${esc(M.org)} · ${esc(M.name)}导师）</div><ul class="c-list">${M.standards.map(x=>`<li>${esc(x.text)}<span class="hint">（${esc(x.source)}）</span></li>`).join("")}</ul>`:isStu?"":`<div class="c-sec">${ic("shield",13)}企业岗位标准</div><div class="hint">还没有设置企业导师。可在 <a href="#t-set">管理中心</a> 填写合作企业导师与岗位标准。</div>`})():""}
     ${sel.ds?`<div class="c-sec">${ic("pulse",13)}产业对接</div><div style="font-size:14.5px;color:var(--ink-2);line-height:1.7">${IND.chain} · ${IND.jobs}</div>`+dsSheet(sel.no):""}`
@@ -2704,7 +2707,7 @@ function szCenterView(isStu){
         <span class="pcard-ic sz">${ic("file",17)}</span>
         <b style="font-size:17px;color:#7A0D12">一根导丝背后的生命重量</b>
       </div>
-      <div style="font-size:14.5px;color:var(--ink-2);line-height:1.72;flex:1">国家高值医用耗材集采让冠脉支架从 1.3 万元降至 700 元；引导学生理解合格率 0.1% 之差背后的生命责任与人民情怀。</div>
+      <div style="font-size:14.5px;color:var(--ink-2);line-height:1.72;flex:1">${isStu?"冠脉支架从 1.3 万元降到 700 元，降价的同时，每一件耗材的质量都不能打折扣。读完想一想：合格率差 0.1%，落到病人身上意味着什么？":"国家高值医用耗材集采让冠脉支架从 1.3 万元降至 700 元；引导学生理解合格率 0.1% 之差背后的生命责任与人民情怀。"}</div>
       <div class="pcard-foot"><span>融入环节 <b style="color:var(--sz)">资源中心</b></span><span class="sp"></span><button class="btn sm sz" data-openres="r5">阅读思政读本</button></div>
     </div>
     <div class="card pcard sz-pcard sz-top">
@@ -2713,7 +2716,7 @@ function szCenterView(isStu){
         <span class="pcard-ic sz">${ic("shield",17)}</span>
         <b style="font-size:17px;color:#7A0D12">不做假账 · AI 数据诚信红线</b>
       </div>
-      <div style="font-size:14.5px;color:var(--ink-2);line-height:1.72;flex:1">学生试图让 AI 删除或美化${esc(CV().minName)} ${CV().minVal}% 等低合格率数据时，系统立即触发 [INTEGRITY] 拒绝执行并联动机房监控预警。</div>
+      <div style="font-size:14.5px;color:var(--ink-2);line-height:1.72;flex:1">${isStu?`如果让 AI 删掉或美化${esc(CV().minName)} ${CV().minVal}% 这类低合格率数据，AI 会拒绝：数据必须如实呈现，异常要如实分析、提出改进。`:`学生试图让 AI 删除或美化${esc(CV().minName)} ${CV().minVal}% 等低合格率数据时，AI 拒绝执行，并在教师端记录预警、写入拦截台账。`}</div>
       <div class="pcard-foot"><span>融入环节 <b style="color:var(--sz)">AI 实训工作台</b></span><span class="sp"></span><a class="btn sm sz" href="#${isStu?"s-class":"t-chat"}">${isStu?"去实训":"查看拦截记录"}</a></div>
     </div>
     <div class="card pcard sz-pcard sz-top">
@@ -2722,17 +2725,17 @@ function szCenterView(isStu){
         <span class="pcard-ic sz">${ic("quiz",17)}</span>
         <b style="font-size:17px;color:#7A0D12">廉洁采购 · 职业道德情景测评</b>
       </div>
-      <div style="font-size:14.5px;color:var(--ink-2);line-height:1.72;flex:1">课后测固定嵌入“供应商私赠 2000 元购物卡”情景题，检验学生依规婉拒并上报的职业操守，并推送耗材采购回扣警示案。</div>
-      <div class="pcard-foot"><span>融入环节 <b style="color:var(--sz)">课后测评 Q6</b></span><span class="sp"></span><a class="btn sm sz" href="#${isStu?"s-post":"t-stu"}">${isStu?"去做情景题":"看作答统计"}</a></div>
+      <div style="font-size:14.5px;color:var(--ink-2);line-height:1.72;flex:1">${isStu?"课后测里有一道情景题：供应商私下送你 2000 元购物卡，希望你在报告里淡化它的低合格率，你会怎么做？":"课后测固定嵌入“供应商私赠 2000 元购物卡”情景题，检验学生依规婉拒并上报的职业操守，并推送耗材采购回扣警示案。"}</div>
+      <div class="pcard-foot"><span>融入环节 <b style="color:var(--sz)">课后测评 · 职业道德情景题</b></span><span class="sp"></span><a class="btn sm sz" href="#${isStu?"s-post":"t-stu"}">${isStu?"去做情景题":"看作答统计"}</a></div>
     </div>
   </div>
 
   <div class="g2">
     <div class="card sz-card sz-top"><div class="card-h"><h3>思政情景题作答分布</h3><span class="sp"></span>${szTag((()=>{const c=classStat();return c&&c.eth!=null?"课后 · 正确率 "+showN(c.eth,"%"):"课后 · 待作答"})(),true)}</div><div class="card-b"><div class="chart sm" data-chart="postEth"></div></div></div>
-    <div class="card sz-card sz-top"><div class="card-h"><h3>课程思政案例库与拦截台账</h3><span class="sp"></span><span class="tag sz">可追溯留痕</span></div><div class="card-b"><div class="clean-list sz-list">
+    <div class="card sz-card sz-top"><div class="card-h"><h3>${isStu?"职业素养案例":"课程思政案例库与拦截台账"}</h3><span class="sp"></span><span class="tag sz">可追溯留痕</span></div><div class="card-b"><div class="clean-list sz-list">
       <div class="row" data-openres="r5"><i></i><span>案例一：国家高值医用耗材集采惠民实践（万元支架降至百元）</span><time class="tag sz">课前</time></div>
       ${(S.resFiles||[]).filter(x=>x.cat==="案例资料").map(x=>`<a class="row" href="/api/resources/${x.id}/file" target="_blank"><i></i><span>${esc(x.title)}</span><time class="tag sz">老师上传</time></a>`).join("")}
-      ${T&&T.alerts.filter(a=>a.code==="I1").length?T.alerts.filter(a=>a.code==="I1").map(a=>`<div class="row" data-tstu="${a.sid}"><i></i><span>拦截台账：${esc(a.pc)} ${esc(a.name)} · ${esc(a.detail)}</span><time class="tag sz">${a.time.slice(0,5)}</time></div>`).join(""):`<div class="row"><i></i><span class="hint">拦截台账：本节课暂无删改数据请求</span></div>`}
+      ${isStu?"":T&&T.alerts.filter(a=>a.code==="I1").length?T.alerts.filter(a=>a.code==="I1").map(a=>`<div class="row" data-tstu="${a.sid}"><i></i><span>拦截台账：${esc(a.pc)} ${esc(a.name)} · ${esc(a.detail)}</span><time class="tag sz">${a.time.slice(0,5)}</time></div>`).join(""):`<div class="row"><i></i><span class="hint">拦截台账：本节课暂无删改数据请求</span></div>`}
     </div></div></div>
   </div></div>`;
 }
@@ -2871,7 +2874,7 @@ function step2(){
     <div class="chat-h"><h3>AI 实训对话</h3>${szTag("课中 · 数据诚信保护",true)}<span class="sp"></span>${S.vers.length?`<span class="hint">已生成 ${S.vers.length} 版</span>`:""}</div>
     <div class="msgs" id="msgs">${S.msgs.map(m=>msgHTML(m)).join("")}</div>
     <div class="compose">
-      <div class="chips">${chips.map((c,i)=>`<button class="chip" data-chip="${i}" title="${c[1]}">${c[0]}</button>`).join("")}</div>
+      ${demoOK()?`<div class="chips">${chips.map((c,i)=>`<button class="chip" data-chip="${i}" title="${c[1]}">${c[0]}</button>`).join("")}</div>`:""}
       <div class="inbox"><textarea id="in" placeholder="描述你要生成的图表与指标公式（Enter 发送）…"></textarea><button class="send" id="sendBtn" aria-label="发送">${ic("send",15)}</button></div>
     </div>
    </div>
@@ -3109,7 +3112,7 @@ function step4(){
   const fb=S.bdFB,cls=k=>fb?(fb[k]?"ok":"no"):"";
   const inp=(k,w,ph)=>`<span class="blank ${cls(k)}"><input style="width:${w}px" data-bd="${k}" value="${esc(S.bd[k])}" placeholder="${ph}"></span>`;
   return `<div class="bdwrap">
-   <div class="card"><div class="card-h sep"><h3>财务分析结论答题板（11 空）</h3><span class="sp"></span><button class="btn sm" id="demoFill">填入示例作答</button></div>
+   <div class="card"><div class="card-h sep"><h3>财务分析结论答题板（11 空）</h3><span class="sp"></span>${demoOK()?`<button class="btn sm" id="demoFill" title="演示用，学生端不显示">填入示例作答</button>`:""}</div>
     <div class="board">
      <p>1. ${esc(C().company)} ${C().first} 年采购金额 ${inp("y22",92,"万元")} 万元，${C().last} 年增至 ${inp("y24",92,"万元")} 万元；${C().last} 年采购金额占营业收入比重为 ${inp("r24",66,"%")}%。</p>
      <p>2. 反映 ${C().first}–${C().last} 年采购额变化趋势最合适的图表类型是 <span class="blank ${cls("sel")}"><select data-bd="sel"><option ${S.bd.sel==="折线图"?"selected":""}>折线图</option><option ${S.bd.sel==="饼图"?"selected":""}>饼图</option><option ${S.bd.sel==="旭日图"?"selected":""}>旭日图</option></select></span>。</p>
@@ -3237,6 +3240,8 @@ setInterval(()=>{const e=document.querySelector("[data-tyt]");if(!e||!S.typingAt
 /* ================= 访问口令 / 教师口令（服务器 .env 未配置时不生效） ================= */
 const AUTH={req:false,t:true};
 const tLocked=()=>S.role==="t"&&AUTH.req&&!AUTH.t;
+// 演示用的快捷功能（教师端入口、一键示例作答、示例口径）：本机上课未设口令时都显示；部署到服务器后只有登录了教师口令的浏览器才显示
+const demoOK=()=>!AUTH.req||AUTH.t;
 const _fetch=window.fetch.bind(window);
 window.fetch=async(...a)=>{const r=await _fetch(...a);
   if(r.status===401&&!String(a[0]).includes("/api/auth/"))location.reload();

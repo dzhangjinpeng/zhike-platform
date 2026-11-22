@@ -42,7 +42,7 @@ INDICATORS = [
      "desc": "答题板管理建议与本班其他同学逐一比对，取最高相似度", "kind": "peer"},
     {"code": "O1", "dim": "outcome", "name": "课后测得分", "unit": "分", "dir": "low", "yellow": 70, "red": 60,
      "desc": "课后测成绩，低于阈值触发", "kind": "post"},
-    {"code": "O2", "dim": "outcome", "name": "课后较课前提升", "unit": "分", "dir": "low", "yellow": 0, "red": -10,
+    {"code": "O2", "dim": "outcome", "name": "课后提升不足", "unit": "分", "dir": "low", "yellow": 0, "red": -10,
      "desc": "课后测减课前测，低于阈值说明不升反降", "kind": "gain"},
 ]
 BY_CODE = {x["code"]: x for x in INDICATORS}

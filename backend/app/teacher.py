@@ -52,6 +52,7 @@ def summary(s: store.Session, now: float | None = None) -> dict:
         "board": sum(s.board["ok"].values()) if s.board else None, "board_all": bool(s.board and s.board["all"]),
         "copy": round(s.copy_sim * 100) if s.copy_sim * 100 >= warning.CONFIG["I2"]["yellow"] else 0,
         "submitted": s.submitted,
+        "overall": (s.overall or {}).get("score"),
         "online": now - s.last_seen <= config.ONLINE_SECONDS,
         "last_action": last["text"] if last else "", "last_time": _hm(last["ts"]) if last else "",
         "last_vid": vs[-1].id if vs else None,
