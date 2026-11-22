@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, config, course, demo, free, kb, llm, mentor, notices, overall, promptcheck, quiz, report, resources, roster, store, teacher, warning
+from . import auth, chartqa, config, course, demo, free, kb, llm, mentor, notices, overall, promptcheck, quiz, report, resources, roster, store, teacher, warning
 from .cleaning import CleanError, clean, load_sample, read_frames
 from .compute import INDICATORS, STANDARD_FORMULAS, check, code_text, compute
 from .dashboard import render
@@ -334,7 +334,7 @@ def version_check(vid: str):
     if not any(e["kind"] == "check" and e.get("no") == v.no for e in s.events):
         s.log("check", f"查看 v{v.no} 平台核对结果", no=v.no)
     return {"checks": v.checks, "ok": all(c["ok"] for c in v.checks), "clean_log": s.clean.log,
-            "unstated": RATIO_REMIND if v.own is not None and "ratio" not in v.own else "",
+            "unstated": RATIO_REMIND if v.own is not None and "ratio" not in v.own else "", "qa": chartqa.evaluate(v),
             "code": code_text(v.formulas, v.checks, v.metrics.agg["detail_file"]), "formulas": v.formulas}
 
 

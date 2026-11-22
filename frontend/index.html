@@ -708,6 +708,12 @@ tbody tr.clickrow{cursor:pointer}
 .fs-b{flex:1;overflow:auto}
 .slide-box{border-radius:12px;padding:24px 26px;min-height:245px;background:var(--surface-2);border:1px solid var(--line);display:flex;flex-direction:column;gap:11px}
 
+.qa-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;align-items:center;padding:6px 14px 0}
+@media(max-width:700px){.qa-top{grid-template-columns:1fr}}
+.qa-radar{height:230px}.qa-dims{margin:0;padding:0 0 0 18px;font-size:13px;line-height:1.45}.qa-dims li{margin:5px 0}
+.qa-dims b{display:inline-block;min-width:4.5em}.qa-dims span{color:var(--ink-3);font-size:12px;display:block}.qa-dims em{font-style:normal;font-weight:700;color:#1A56D6}
+.qa-tbl th.c,.qa-tbl td.c{text-align:center;padding-left:4px;padding-right:4px}.qa-tbl td{font-size:13px}
+.qa-y{color:#087A5A;font-weight:700}.qa-h{color:#B45309;font-weight:700}.qa-n{color:#DC2626;font-weight:700}
 .ckwrap{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
 .bdwrap{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;align-items:start}
 @media (max-width:1100px){.ckwrap,.bdwrap{grid-template-columns:1fr}}
@@ -2976,6 +2982,23 @@ function procHTML(v){
   return `<div class="proc"><button class="proc-h ${open?"open":""}" data-proctog><span class="ar">${ic("arrow",12)}</span>${ic("data",13)}查看程序计算过程<span class="hint" style="font-weight:400;margin-left:6px">数据清洗明细 + 平台实际执行的代码</span></button>
    ${open&&ck?`<div class="proc-b"><div><div class="hint" style="margin-bottom:5px">① 数据清洗明细</div><div class="tbl-wrap">${cleanLogHTML()}</div></div><div><div class="hint" style="margin-bottom:5px">② 计算层执行代码（AI 不参与计算）</div><pre class="code">${codeFmt(ck.code)}</pre></div></div>`:""}</div>`;
 }
+/* 图表质量评判量表：5 维逐图打分（程序规则），雷达图看各维平均 */
+const qaMark=x=>x>=1?`<span class="qa-y">✓</span>`:x>0?`<span class="qa-h">½</span>`:`<span class="qa-n">✗</span>`;
+function qaCard(q,opt){opt=opt||{};const bad=q.rows.filter(r=>r.notes.length);
+  return `<div class="card qa"><div class="card-h sep"><h3>图表质量评判量表</h3><span class="hint">5 维逐图打分 · 程序规则可复核</span><span class="sp"></span><span class="card-score ${q.pct>=90?"mint":q.pct>=70?"amber":"red"}">${q.total}<small>/ ${q.full}</small></span></div>
+   <div class="qa-top"><div class="qa-radar" ${opt.noChart?"":`data-chart="qa"`}></div>
+    <ol class="qa-dims">${q.dims.map((d,i)=>`<li><b>${d.name}</b><span>${d.need}</span><em>${q.avg[i]}%</em></li>`).join("")}</ol></div>
+   <div class="tbl-wrap"><table class="qa-tbl"><thead><tr><th>图表</th><th>所选类型</th>${q.dims.map(d=>`<th class="c" title="${esc(d.need)}">${d.name.slice(0,2)}</th>`).join("")}<th class="r">合计</th></tr></thead><tbody>
+    ${q.rows.map(r=>`<tr class="${r.total<4?"badrow":""}"><td>${esc(r.title)}</td><td>${esc(r.type)}</td>${r.scores.map(x=>`<td class="c">${qaMark(x)}</td>`).join("")}<td class="r num">${r.total} / 5</td></tr>`).join("")}
+   </tbody></table></div>
+   <div class="card-b" style="padding-top:10px">${bad.length?bad.map(r=>`<div class="note warn" style="margin-bottom:6px">${ic("data",14)}<span><b>${esc(r.title)}：</b>${r.notes.map(esc).join("；")}</span></div>`).join("")
+     :`<div class="note ok">${ic("check",14)}<span>9 张图在 5 个维度上全部达标。</span></div>`}
+   <div class="hint" style="margin-top:6px">每图每维 1 分（✓ 1 · ½ 0.5 · ✗ 0）。口径以平台核对为准；决策适配看图表类型能否回答这张图的经营问题；维度绑定看编码是否符合数据结构（比率不能做饼图、折线需要时间轴）；视觉可读看类别数与标签；支撑判断看有无选图理由、能否显示预警线。</div></div></div>`}
+CHARTS.qa=v=>{const q=v&&v.check&&v.check.qa;if(!q)return {};
+  return {tooltip:{},radar:{radius:"60%",center:["50%","54%"],indicator:q.dims.map(d=>({name:d.name,max:100})),axisName:{color:"#475569",fontSize:11.5},
+    splitArea:{areaStyle:{color:["#F8FAFF","#EEF4FF"]}},splitLine:{lineStyle:{color:"#D6E2F5"}},axisLine:{lineStyle:{color:"#D6E2F5"}}},
+    series:[{type:"radar",data:[{value:q.avg,name:"各维得分率",areaStyle:{color:"rgba(26,109,255,.22)"},lineStyle:{color:"#1A6DFF",width:2},itemStyle:{color:"#1A6DFF"},
+    label:{show:true,color:"#1A56D6",fontSize:11,formatter:x=>x.value+"%"}}]}]}};
 function loadCheck(v){if(v._loading)return;v._loading=true;API.get("/api/versions/"+v.id+"/check").then(j=>{v.check=j;v.wrong=!j.ok;v._loading=false;render()}).catch(e=>{v._loading=false;toast("核对失败："+e.message)})}
 function step3(){
   const v=cv();if(!v)return `<div class="card done-card"><p>请先在第 2 步生成大屏。</p><button class="btn pri" data-step="2">回到对话</button></div>`;
@@ -2996,6 +3019,7 @@ function step3(){
      </div>
      ${procHTML(v)}
     </div>
+    ${v.check.qa?qaCard(v.check.qa):""}
     <div style="display:flex;gap:10px;justify-content:flex-end">${ok?`<button class="btn pri lg" data-step="4">核对通过，进入仿真推演 ${ic("arrow",14)}</button>`:`<button class="btn pri lg" data-step="2">回到对话订正口径</button>`}</div>
    </div>
   </div>`;

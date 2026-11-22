@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from datetime import datetime
 
-from . import roster, config, quiz, store, warning
+from . import chartqa, roster, config, quiz, store, warning
 
 STEP_NAMES = ["未上线", "① 上传数据", "② AI 生成", "③ 平台核对", "④ 仿真推演", "⑤ 答题板", "已提交"]
 ERR_LABELS = [("比重", "营收占比口径错误"), ("偏离", "偏离度口径错误"), ("合格率", "合格率口径错误"),
@@ -149,6 +149,7 @@ def detail(s: store.Session) -> dict:
     out["answers"] = s.answers
     out["overall"] = s.overall
     out["checks"] = s.versions[-1].checks if s.versions else []
+    out["qa"] = chartqa.evaluate(s.versions[-1]) if s.versions else None
     out["errors"] = sorted(_err_labels(s))
     out["quiz"] = {k: quiz.result(s, k) for k in quiz.KINDS}
     end = next((e["ts"] for e in s.events if e["kind"] == "submit"), s.events[-1]["ts"] if s.events else s.created)
