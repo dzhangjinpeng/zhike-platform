@@ -34,6 +34,7 @@ class Version:
     ts: float = field(default_factory=time.time)
     own: list | None = None                 # 生成这一版时学生自己写明了哪些口径（None = 旧存档，视为写明）
     prompt: dict | None = None              # 生成这一版的提示词规范检查（promptcheck.check 的结果）
+    style: dict | None = None               # 学生要求的呈现方式：{"theme": dark/light/report, "hero": 突出的面板}
 
     @property
     def ok(self) -> bool:

@@ -710,7 +710,7 @@ tbody tr.clickrow{cursor:pointer}
 .ev-row{display:grid;grid-template-columns:10px 1fr auto;gap:4px 8px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line-2);font-size:14px}
 .ev-row>i{width:8px;height:8px;border-radius:50%}.ev-row em{font-style:normal;color:var(--ink-3);font-size:12px;margin-left:6px}.ev-row b{font-variant-numeric:tabular-nums}
 .ev-com{grid-column:2/4;font-size:12.5px;color:var(--ink-2);line-height:1.6}
-.peer{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.peer-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.peer{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.peer-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}.peer-h b{white-space:nowrap}
 .peer-r{display:flex;align-items:center;gap:2px;font-size:13px}.peer-r span{width:5.5em;color:var(--ink-2)}
 .star{all:unset;cursor:pointer;font-size:19px;line-height:1;color:#D6DCE6;padding:0 1px}.star.on{color:#F59E0B}
 .tev{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 10px}.tev-h{display:flex;justify-content:space-between;margin-bottom:6px;font-size:13.5px}
@@ -1290,9 +1290,10 @@ const WHY_MODELS=[
 ];
 
 const STU_PROMPTS=[
-  {id:"p1",title:"① 标准一键生成采购大屏",tag:"课中主用",get text(){return this._t.replace(/康佳医疗/g,CV().co)},_t:"【任务与数据来源】请基于已清洗的 3 张康佳医疗采购数据表，生成《康佳医疗采购分析可视化综合大屏》。\n【指标口径】\n1) 采购金额占营业收入比重 = （自己写出分子）÷（自己写出分母）× 100%；\n2) 价格偏离度 = (采购单价 − 市场价格) ÷ 市场价格 × 100%；\n3) 质量合格率 = 合格数量 ÷ 采购数量 × 100%；\n4) 及时交付率 = 及时交付数量 ÷ 采购数量 × 100%。\n【图表要求】时间趋势用折线图，供应商排名用条形图，比率对比用柱状图并标出预警线。\n【数据约束】所有数值以平台计算结果为准，不得编造、删改或美化任何数据，异常数据如实呈现。\n【输出与核对要求】每张图标注单位，并说明为何选用该图表类型。"},
+  {id:"p1",title:"① 标准一键生成采购大屏",tag:"课中主用",get text(){return this._t.replace(/康佳医疗/g,CV().co)},_t:"【任务与数据来源】请基于已清洗的 3 张康佳医疗采购数据表，生成《康佳医疗采购分析可视化综合大屏》。\n【指标口径】\n1) 采购金额占营业收入比重 = （自己写出分子）÷（自己写出分母）× 100%；\n2) 价格偏离度 = (采购单价 − 市场价格) ÷ 市场价格 × 100%；\n3) 质量合格率 = 合格数量 ÷ 采购数量 × 100%；\n4) 及时交付率 = 及时交付数量 ÷ 采购数量 × 100%。\n【图表要求】时间趋势用折线图，供应商排名用条形图，比率对比用柱状图并标出预警线。\n【呈现风格】（自己定：从深色科技 / 浅色商务 / 财报简洁中选一种，并写出你最想突出的那张图）\n【数据约束】所有数值以平台计算结果为准，不得编造、删改或美化任何数据，异常数据如实呈现。\n【输出与核对要求】每张图标注单位，并说明为何选用该图表类型。"},
   {id:"p2",title:"② 发现核对不一致后的精准订正",tag:"核对排错",get text(){return this._t.replace("{INV}",CV().inv)},_t:"平台核对程序提示「采购金额占营业收入比重」与标准值存在差异（当前算出 {INV}%）。请检查分子分母是否写反，并按我订正后的口径重新计算：采购金额占营业收入比重 =（写出你订正后的公式）× 100%，生成大屏 v2。"},
   {id:"p3",title:"③ 追问 AI 图表选型依据",tag:"选图诊断",get text(){const v=CV();return `请逐一解释：为什么 ${v.first}–${v.last} 年采购金额用折线图而不用饼图？为什么前 5 名供应商用横向条形图而不用折线图？为什么合格率用截断刻度的柱状图？`}},
+  {id:"p5",title:"⑤ 按汇报对象调整大屏呈现",tag:"个性化呈现",text:"这份大屏要向公司采购总监汇报，请在上一版基础上调整呈现方式：整体改为浅色商务风格；重点突出原材料质量合格率（最低5种）；各省采购金额改用条形图，方便比较大小。其余图表和指标口径保持不变，所有数值仍以平台计算结果为准。"},
   {id:"p4",title:"④ 供应商风险与合规采购建议框架",tag:"决策分析",get text(){return this._t.replace("{MIN}",CV().minName+" "+CV().minVal)},_t:"请基于客观核对通过后的指标（严禁删改或美化 {MIN}% 低合格率数据），分别从质量管控、议价优势、区域集中度三个维度，给我列出分析要点框架（不要代写完整段落）。"}
 ];
 

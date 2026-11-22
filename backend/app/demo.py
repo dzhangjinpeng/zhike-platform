@@ -104,14 +104,19 @@ def _answers(std, plan, rnd, s) -> dict:
 
 
 _PEER = ["图表选型和课上讲的规范一致，趋势一眼能看出来", "合格率图截断了刻度，差异看得很清楚", "地图和旭日图信息很全，但颜色可以再区分一下",
-         "建议在交付率图上标出 96% 的标准线", "口径写得清楚，供应商排名用条形图很直观", "看点标注很有用，偏离度明细表可以按高低排序"]
+         "建议在交付率图上标出 96% 的标准线", "口径写得清楚，供应商排名用条形图很直观", "看点标注很有用，偏离度明细表可以按高低排序",
+         "最低合格率的 Pilot 导丝如实标红了，没有回避问题", "营收占比的分子分母写对了，折线趋势和结论能对上",
+         "水球图展示平均交付率很醒目，可以补一句和 96% 标准的差距"]
 
 
 def _peer(s, rnd: random.Random) -> None:
     """机器人完成同伴互评：给分配到的同学作品按 5 个维度打星，写一句评语。"""
     for t in evaluation.tasks(s):
         if not t["done"]:
-            evaluation.peer_submit(s, t["target"], [rnd.choice([3, 4, 4, 5, 5]) for _ in evaluation.PEER_DIMS], rnd.choice(_PEER))
+            tg = store.get(t["target"])
+            seen = {x["comment"] for x in (tg.evals.get("peer", []) if tg else [])}   # 同一份作品不收到重复评语
+            pool = [c for c in _PEER if c not in seen] or _PEER
+            evaluation.peer_submit(s, t["target"], [rnd.choice([3, 4, 4, 5, 5]) for _ in evaluation.PEER_DIMS], rnd.choice(pool))
 
 
 def _overall_text(a: dict, rnd: random.Random) -> str:

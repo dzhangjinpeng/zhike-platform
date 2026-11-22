@@ -95,7 +95,42 @@ def kpis(m: Metrics) -> list[list[str]]:
     ]
 
 
-def render(m: Metrics, charts: dict, reasons: dict, version: str, wrong_keys: list[str]) -> str:
+THEMES = {
+    # 深色科技：大屏常见的蓝色科技风
+    "dark": {"bg": "#06122B", "bgimg": "radial-gradient(1200px 600px at 50% -10%,#123A7A 0%,#06122B 60%)", "panel": "rgba(16,38,82,.72)",
+             "line": "rgba(94,160,255,.28)", "ink": "#E6EEFF", "ink2": "#8FA6CC", "hi": "#38BDF8", "warn": "#F87171", "warnInk": "#FCA5A5",
+             "ins": "#FDE68A", "insTag": "#FBBF24", "th": "#0E2350", "kv": "#E0F2FE", "top": "#FBBF24", "area": "rgba(56,189,248,.12)",
+             "h1": "background:linear-gradient(90deg,#7DD3FC,#E0F2FE,#7DD3FC);-webkit-background-clip:text;background-clip:text;color:transparent",
+             "radius": "10px", "neg": "#34D399", "pos": "#FCA5A5",
+             "axis": "rgba(143,166,204,.4)", "split": "rgba(143,166,204,.12)", "tip": "rgba(8,20,46,.95)",
+             "map": ["#123A7A", "#38BDF8", "#E0F2FE"], "mapArea": "#0B1E45", "mapLine": "rgba(94,160,255,.35)", "liquidBg": "rgba(14,35,80,.8)",
+             "pal": ["#38BDF8", "#60A5FA", "#34D399", "#A78BFA", "#FBBF24", "#F87171", "#22D3EE", "#F472B6"]},
+    # 浅色商务：白底卡片，适合投影和汇报
+    "light": {"bg": "#EEF3FA", "bgimg": "linear-gradient(180deg,#FFFFFF 0%,#EEF3FA 320px)", "panel": "#FFFFFF",
+              "line": "#DCE4F0", "ink": "#1E293B", "ink2": "#64748B", "hi": "#2563EB", "warn": "#DC2626", "warnInk": "#B91C1C",
+              "ins": "#92400E", "insTag": "#D97706", "th": "#F1F5F9", "kv": "#0F172A", "top": "#F59E0B", "area": "rgba(37,99,235,.10)",
+              "h1": "color:#1E3A8A", "radius": "12px",
+              "neg": "#059669", "pos": "#DC2626", "axis": "rgba(100,116,139,.5)", "split": "rgba(100,116,139,.15)", "tip": "rgba(255,255,255,.97)",
+              "map": ["#DBEAFE", "#60A5FA", "#1D4ED8"], "mapArea": "#F1F5F9", "mapLine": "#CBD5E1", "liquidBg": "#EFF6FF",
+              "pal": ["#2563EB", "#0EA5E9", "#10B981", "#8B5CF6", "#F59E0B", "#EF4444", "#06B6D4", "#EC4899"]},
+    # 财报简洁：年报式的藏青 + 灰，衬线标题，适合打印
+    "report": {"bg": "#FAFAF7", "bgimg": "none", "panel": "#FFFFFF", "line": "#D6D3CB", "ink": "#1F1F1F", "ink2": "#6B6B6B",
+               "hi": "#0F4C81", "warn": "#B91C1C", "warnInk": "#B91C1C", "ins": "#7C2D12", "insTag": "#B45309", "th": "#F5F4EF",
+               "kv": "#0F4C81", "top": "#B08D57", "area": "rgba(15,76,129,.06)",
+               "h1": "color:#111;font-family:'Songti SC','SimSun',serif;letter-spacing:6px",
+               "radius": "2px", "neg": "#2F6B3F", "pos": "#B91C1C",
+               "axis": "#9A978F", "split": "rgba(0,0,0,.07)", "tip": "rgba(255,255,255,.97)",
+               "map": ["#E8EEF4", "#7A9CC0", "#0F4C81"], "mapArea": "#F2F1EC", "mapLine": "#C9C6BD", "liquidBg": "#F2F1EC",
+               "pal": ["#0F4C81", "#5B7FA6", "#9DB4CC", "#B08D57", "#7A7A7A", "#B91C1C", "#3E6E8E", "#C9B48A"]},
+}
+THEME_NAMES = {"dark": "深色科技", "light": "浅色商务", "report": "财报简洁"}
+
+
+def render(m: Metrics, charts: dict, reasons: dict, version: str, wrong_keys: list[str], style: dict | None = None) -> str:
+    style = style or {}
+    theme = style.get("theme") if style.get("theme") in THEMES else "dark"
+    T = THEMES[theme]
+    hero = style.get("hero")
     yrs = sorted(m.agg["buy"])
     titles = {k: t.replace("2022-2024", f"{yrs[0]}-{yrs[-1]}") for k, t, _ in REQS}
     spec = []
@@ -103,7 +138,10 @@ def render(m: Metrics, charts: dict, reasons: dict, version: str, wrong_keys: li
     for p in panels(m):
         p = {**p, "title": titles[p["key"]], "ins": ins.get(p["key"], ""), "warn": p.get("warn") or (96 if p["key"] == "sup_ontime" else None), "type": charts.get(p["key"]), "why": reasons.get(p["key"], ""),
              "bad": p["key"] in wrong_keys}
+        p["hero"] = p["key"] == hero
         spec.append(p)
+    spec.sort(key=lambda x: not x["hero"])          # 突出的图放在最前、占两行两列
+    TJ = json.dumps(T, ensure_ascii=False)
     data = json.dumps(spec, ensure_ascii=False)
     kpi = "".join(f'<div class="k"><span>{html.escape(n)}</span><b>{html.escape(v)}<i>{u}</i></b></div>' for n, v, u in kpis(m))
     status = "程序核对发现口径异常，请回到平台核对" if wrong_keys else "数据来自平台计算层"
@@ -113,30 +151,32 @@ def render(m: Metrics, charts: dict, reasons: dict, version: str, wrong_keys: li
 <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/echarts-liquidfill@3.1.0/dist/echarts-liquidfill.min.js"></script>
 <style>
-:root{{--bg:#06122B;--panel:rgba(16,38,82,.72);--line:rgba(94,160,255,.28);--ink:#E6EEFF;--ink2:#8FA6CC;--hi:#38BDF8;--warn:#F87171}}
-*{{box-sizing:border-box}}html,body{{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#123A7A 0%,var(--bg) 60%);color:var(--ink);
+:root{{--bg:{T["bg"]};--panel:{T["panel"]};--line:{T["line"]};--ink:{T["ink"]};--ink2:{T["ink2"]};--hi:{T["hi"]};--warn:{T["warn"]};--r:{T["radius"]}}}
+*{{box-sizing:border-box}}html,body{{margin:0;background:{T["bgimg"]};background-color:var(--bg);color:var(--ink);
 font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;min-height:100%}}
-header{{text-align:center;padding:16px 12px 6px}}header h1{{margin:0;font-size:24px;letter-spacing:3px;background:linear-gradient(90deg,#7DD3FC,#E0F2FE,#7DD3FC);
--webkit-background-clip:text;background-clip:text;color:transparent}}
+header{{text-align:center;padding:16px 12px 6px}}header h1{{margin:0;font-size:24px;letter-spacing:3px;{T["h1"]}}}
 header p{{margin:6px 0 0;font-size:12px;color:var(--ink2)}}header p b{{color:{'var(--warn)' if wrong_keys else 'var(--hi)'};font-weight:600}}
-main{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:12px 16px 18px}}
+main{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:dense;gap:12px;padding:12px 16px 18px}}
+.p.hero{{grid-column:span 2;grid-row:span 2;border-color:var(--hi)}}.p.hero .c{{min-height:470px}}.p.hero h3{{font-size:16px}}.p.hero .tw{{max-height:480px}}
+.p.hero h3 .hb{{font-size:11px;font-weight:600;color:var(--hi);border:1px solid var(--hi);border-radius:4px;padding:0 6px;margin-left:4px}}
+@media(max-width:900px){{.p.hero{{grid-column:auto;grid-row:auto}}}}
 @media(max-width:900px){{main{{grid-template-columns:1fr}}}}
-.p{{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px 8px;display:flex;flex-direction:column;min-height:270px}}
+.p{{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px 8px;display:flex;flex-direction:column;min-height:270px}}
 .p.bad{{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn) inset}}
 .p h3{{margin:0 0 4px;font-size:13.5px;display:flex;align-items:center;gap:6px}}.p h3::before{{content:"";width:3px;height:13px;border-radius:2px;background:var(--hi)}}
 .p.bad h3::after{{content:"口径异常";margin-left:auto;font-size:11px;color:#fff;background:var(--warn);border-radius:4px;padding:1px 6px}}
 .c{{flex:1;min-height:200px}}.why{{font-size:11px;color:var(--ink2);line-height:1.5;margin-top:4px}}
-table{{width:100%;border-collapse:collapse;font-size:12.5px}}th,td{{padding:4px 6px;border-bottom:1px solid rgba(94,160,255,.14);text-align:right}}
-th:first-child,td:first-child{{text-align:left}}th{{color:var(--ink2);font-weight:500;position:sticky;top:0;background:#0E2350}}
-.tw{{overflow:auto;max-height:210px}}.neg{{color:#34D399}}.pos{{color:#FCA5A5}}
+table{{width:100%;border-collapse:collapse;font-size:12.5px}}th,td{{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right}}
+th:first-child,td:first-child{{text-align:left}}th{{color:var(--ink2);font-weight:500;position:sticky;top:0;background:{T["th"]}}}
+.tw{{overflow:auto;max-height:210px}}.neg{{color:{T["neg"]}}}.pos{{color:{T["pos"]}}}
 footer{{text-align:center;font-size:11px;color:var(--ink2);padding:0 0 14px}}
 .kpi{{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;padding:8px 16px 0}}
 @media(max-width:900px){{.kpi{{grid-template-columns:repeat(2,minmax(0,1fr))}}}}
-.k{{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}}.k span{{display:block;font-size:11.5px;color:var(--ink2)}}
-.k b{{font-size:20px;font-weight:700;color:#E0F2FE;font-variant-numeric:tabular-nums}}.k i{{font-style:normal;font-size:11px;color:var(--ink2);margin-left:3px}}
-.ins{{font-size:12px;color:#FDE68A;margin:0 0 2px;line-height:1.5}}.ins::before{{content:"看点  ";color:#FBBF24;font-weight:700}}
+.k{{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:8px 12px}}.k span{{display:block;font-size:11.5px;color:var(--ink2)}}
+.k b{{font-size:20px;font-weight:700;color:{T["kv"]};font-variant-numeric:tabular-nums}}.k i{{font-style:normal;font-size:11px;color:var(--ink2);margin-left:3px}}
+.ins{{font-size:12px;color:{T["ins"]};margin:0 0 2px;line-height:1.5}}.ins::before{{content:"看点  ";color:{T["insTag"]};font-weight:700}}
 .sw{{margin-top:8px;display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}}
-.sw button{{all:unset;cursor:pointer;font-size:12px;padding:4px 14px;color:var(--ink2)}}.sw button.on{{background:var(--hi);color:#06122B;font-weight:700}}
+.sw button{{all:unset;cursor:pointer;font-size:12px;padding:4px 14px;color:var(--ink2)}}.sw button.on{{background:var(--hi);color:#fff;font-weight:700}}
 .note{{display:none;margin:8px 16px 0;padding:8px 12px;border-radius:8px;font-size:12.5px;line-height:1.7}}
 body.plain{{background:#F2F2F2;color:#222}}body.plain header h1{{background:none;color:#222;-webkit-background-clip:initial}}
 body.plain .p{{background:#fff;border-color:#D0D0D0;border-radius:0}}body.plain .p h3::before{{display:none}}body.plain .p h3{{color:#222;font-weight:400}}
@@ -150,12 +190,12 @@ body.plain header p,body.plain footer{{color:#666}}body.plain .sw{{border-color:
 切回「AI 优化版」对比：截断刻度、预警线标红、关键指标置顶、每张图直接标出看点。</div>
 <div class="kpi">{kpi}</div>
 <main id="grid"></main>
-<footer>本大屏由 AI 选择图表、平台程序计算全部数值（计算层与 AI 层分离）</footer>
+<footer>{THEME_NAMES[theme]}风格 · 本大屏由 AI 按学生提示词选择图表与呈现方式、平台程序计算全部数值（计算层与 AI 层分离）</footer>
 <script>
 const SPEC={data};
-const C=["#38BDF8","#60A5FA","#34D399","#A78BFA","#FBBF24","#F87171","#22D3EE","#F472B6"];
-const AX={{axisLine:{{lineStyle:{{color:"rgba(143,166,204,.4)"}}}},axisLabel:{{color:"#8FA6CC",fontSize:10.5}},splitLine:{{lineStyle:{{color:"rgba(143,166,204,.12)"}}}}}};
-const TT={{trigger:"item",backgroundColor:"rgba(8,20,46,.95)",borderColor:"rgba(94,160,255,.4)",textStyle:{{color:"#E6EEFF",fontSize:12}}}};
+const T={TJ};const C=T.pal;
+const AX={{axisLine:{{lineStyle:{{color:T.axis}}}},axisLabel:{{color:T.ink2,fontSize:10.5}},splitLine:{{lineStyle:{{color:T.split}}}}}};
+const TT={{trigger:"item",backgroundColor:T.tip,borderColor:T.line,textStyle:{{color:T.ink,fontSize:12}}}};
 const fmt=(v,u)=>u==="%"?v.toFixed(2)+"%":v.toLocaleString("zh-CN",{{maximumFractionDigits:2}});
 function yRange(p){{const mn=Math.min(...p.values),mx=Math.max(...p.values);if(p.unit==="%"&&mn>=95&&mx<=100)return{{min:Math.floor(mn*2)/2-0.5,max:100}};return{{}};}}
 let PLAIN=false;
@@ -166,40 +206,40 @@ function plainOpt(p){{
   return{{grid:{{top:16,left:56,right:12,bottom:L.length>5?58:24}},tooltip:{{trigger:"axis"}},xAxis:{{type:"category",data:L,...ax}},
     yAxis:{{type:"value",min:0,...ax,axisLabel:{{color:"#444",fontSize:10}}}},series:[{{type:"bar",data:V,itemStyle:{{color:"#4472C4"}},barMaxWidth:28}}]}};
 }}
-function warnLine(p){{return p.warn?{{silent:true,symbol:"none",lineStyle:{{color:"#F87171",type:"dashed",width:1.5}},
-  label:{{color:"#FCA5A5",fontSize:10,formatter:"预警线\\n"+p.warn+"%",position:"end"}},data:[{{yAxis:p.warn}}]}}:undefined;}}
+function warnLine(p){{return p.warn?{{silent:true,symbol:"none",lineStyle:{{color:T.warn,type:"dashed",width:1.5}},
+  label:{{color:T.warnInk,fontSize:10,formatter:"预警线\\n"+p.warn+"%",position:"end"}},data:[{{yAxis:p.warn}}]}}:undefined;}}
 function opt(p){{
   const t=p.type,L=p.labels,V=p.values;
-  const lbl={{show:true,color:"#E6EEFF",fontSize:10.5,formatter:x=>fmt(x.value,p.unit)}};
+  const lbl={{show:true,color:T.ink,fontSize:10.5,formatter:x=>fmt(x.value,p.unit)}};
   if(t==="line")return{{tooltip:{{...TT,trigger:"axis"}},grid:{{top:24,left:56,right:18,bottom:24}},xAxis:{{type:"category",data:L,...AX}},
-    yAxis:{{type:"value",scale:true,...AX}},series:[{{type:"line",data:V,smooth:.3,symbolSize:8,lineStyle:{{width:3,color:p.bad?"#F87171":"#38BDF8"}},
-    itemStyle:{{color:p.bad?"#F87171":"#38BDF8"}},areaStyle:{{color:"rgba(56,189,248,.12)"}},label:{{...lbl,position:"top"}}}}]}};
+    yAxis:{{type:"value",scale:true,...AX}},series:[{{type:"line",data:V,smooth:.3,symbolSize:8,lineStyle:{{width:3,color:p.bad?T.warn:T.hi}},
+    itemStyle:{{color:p.bad?T.warn:T.hi}},areaStyle:{{color:T.area}},label:{{...lbl,position:"top"}}}}]}};
   if(t==="bar"||t==="hbar"){{const h=t==="hbar";const rot=!h&&(L.length>5||L.some(x=>String(x).length>4));
     const cat={{type:"category",data:L,inverse:h,...AX,axisLabel:{{...AX.axisLabel,interval:0,rotate:rot?30:0}}}};
     // 横向条形图每根条末尾已标数值，数值轴刻度不再显示，避免金额刻度挤在一起
     const val={{type:"value",...AX,...yRange(p),axisLabel:{{...AX.axisLabel,show:!h}}}};
     const top=h?V.indexOf(Math.max(...V)):-1,ml=warnLine(p);if(ml&&h)ml.data=[{{xAxis:p.warn}}];
     return{{tooltip:TT,grid:{{top:22,left:h?84:50,right:h?70:(p.warn?52:14),bottom:rot?58:24}},xAxis:h?val:cat,yAxis:h?cat:val,
-    series:[{{type:"bar",barMaxWidth:22,data:V.map((v,j)=>({{value:v,itemStyle:{{color:p.warn&&v<p.warn?"#F87171":j===top?"#FBBF24":C[0],borderRadius:h?[0,4,4,0]:[4,4,0,0]}}}})),
+    series:[{{type:"bar",barMaxWidth:22,data:V.map((v,j)=>({{value:v,itemStyle:{{color:p.warn&&v<p.warn?T.warn:j===top?T.top:C[0],borderRadius:h?[0,4,4,0]:[4,4,0,0]}}}})),
     label:{{...lbl,position:h?"right":"top"}},labelLayout:{{hideOverlap:true}},markLine:ml}}]}};}}
   if(t==="pie")return{{tooltip:TT,color:C,series:[{{type:"pie",radius:["30%","66%"],data:L.map((n,i)=>({{name:n,value:V[i]}})),
-    label:{{color:"#E6EEFF",fontSize:10.5,formatter:"{{b}} {{d}}%"}}}}]}};
-  if(t==="radar")return{{tooltip:TT,radar:{{indicator:L.map(n=>({{name:n,max:Math.max(...V)*1.1}})),axisName:{{color:"#8FA6CC"}}}},
-    series:[{{type:"radar",data:[{{value:V,areaStyle:{{color:"rgba(56,189,248,.25)"}},lineStyle:{{color:"#38BDF8"}}}}]}}]}};
+    label:{{color:T.ink,fontSize:10.5,formatter:"{{b}} {{d}}%"}}}}]}};
+  if(t==="radar")return{{tooltip:TT,radar:{{indicator:L.map(n=>({{name:n,max:Math.max(...V)*1.1}})),axisName:{{color:T.ink2}}}},
+    series:[{{type:"radar",data:[{{value:V,areaStyle:{{color:T.area}},lineStyle:{{color:T.hi}},itemStyle:{{color:T.hi}}}}]}}]}};
   if(t==="liquid"){{const v=p.single?V[0]:V.reduce((s,x)=>s+x,0)/V.length;return{{series:[{{type:"liquidFill",radius:"78%",data:[v/100,v/100-.03],
-    color:["#38BDF8","#0EA5E9"],backgroundStyle:{{color:"rgba(14,35,80,.8)"}},outline:{{borderDistance:4,itemStyle:{{borderColor:"#38BDF8",borderWidth:2}}}},
-    label:{{formatter:v.toFixed(2)+"%",fontSize:26,color:"#E6EEFF",insideColor:"#fff"}}}}]}};}}
+    color:[T.hi,C[1]],backgroundStyle:{{color:T.liquidBg}},outline:{{borderDistance:4,itemStyle:{{borderColor:T.hi,borderWidth:2}}}},
+    label:{{formatter:v.toFixed(2)+"%",fontSize:26,color:T.ink,insideColor:"#fff"}}}}]}};}}
   if(t==="sunburst"){{const data=p.tree||L.map((n,i)=>({{name:n,value:V[i]}}));return{{tooltip:{{...TT,formatter:x=>x.name+(x.value?"："+fmt(x.value,"%"):"")}},
-    color:C,series:[{{type:"sunburst",radius:["14%","90%"],data,label:{{color:"#fff",fontSize:10,rotate:"radial"}},itemStyle:{{borderColor:"#06122B",borderWidth:1.5}},
+    color:C,series:[{{type:"sunburst",radius:["14%","90%"],data,label:{{color:"#fff",fontSize:10,rotate:"radial"}},itemStyle:{{borderColor:T.bg,borderWidth:1.5}},
     levels:[{{}},{{r0:"14%",r:"45%"}},{{r0:"45%",r:"90%",label:{{align:"right"}}}}]}}]}};}}
   return null;
 }}
 async function mapOpt(p){{
   try{{const r=await fetch("https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json");echarts.registerMap("china",await r.json());
     return{{tooltip:{{...TT,formatter:x=>x.name+"："+(x.value?fmt(x.value,"万元")+" 万元":"无采购")}},
-      visualMap:{{min:0,max:Math.max(...p.values),left:6,bottom:6,itemHeight:70,calculable:false,textStyle:{{color:"#8FA6CC",fontSize:10}},inRange:{{color:["#123A7A","#38BDF8","#E0F2FE"]}}}},
-      series:[{{type:"map",map:"china",roam:false,zoom:1.15,center:[108,34],label:{{show:false}},itemStyle:{{areaColor:"#0B1E45",borderColor:"rgba(94,160,255,.35)"}},
-      emphasis:{{label:{{show:true,color:"#fff"}},itemStyle:{{areaColor:"#FBBF24"}}}},data:p.labels.map((n,i)=>({{name:n,value:p.values[i]}}))}}]}};
+      visualMap:{{min:0,max:Math.max(...p.values),left:6,bottom:6,itemHeight:70,calculable:false,textStyle:{{color:T.ink2,fontSize:10}},inRange:{{color:T.map}}}},
+      series:[{{type:"map",map:"china",roam:false,zoom:1.15,center:[108,34],label:{{show:false}},itemStyle:{{areaColor:T.mapArea,borderColor:T.mapLine}},
+      emphasis:{{label:{{show:true,color:T.ink}},itemStyle:{{areaColor:T.top}}}},data:p.labels.map((n,i)=>({{name:n,value:p.values[i]}}))}}]}};
   }}catch(e){{return{{tooltip:TT,color:C,series:[{{type:"treemap",roam:false,nodeClick:false,breadcrumb:{{show:false}},
     data:p.labels.map((n,i)=>({{name:n,value:p.values[i]}})),label:{{formatter:x=>x.name+"\\n"+fmt(x.value,"万元")}}}}]}};}}
 }}
@@ -208,8 +248,8 @@ addEventListener("resize",()=>CH.forEach(c=>c.resize()));
 function draw(){{CH.forEach(c=>c.dispose());CH=[];grid.innerHTML="";const g=++GEN;
 SPEC.forEach(async(q,i)=>{{
   const p={{...q}};
-  const el=document.createElement("section");el.className="p"+(p.bad?" bad":"");
-  el.innerHTML=`<h3>${{p.title}}</h3>`+(p.ins?`<div class="ins">${{p.ins}}</div>`:"");grid.appendChild(el);
+  const el=document.createElement("section");el.className="p"+(p.bad?" bad":"")+(p.hero&&!PLAIN?" hero":"");
+  el.innerHTML=`<h3>${{p.title}}${{p.hero&&!PLAIN?'<span class="hb">重点</span>':""}}</h3>`+(p.ins?`<div class="ins">${{p.ins}}</div>`:"");grid.appendChild(el);
   if(p.type==="table"){{const cols=p.columns||["项目","数值"],rows=p.rows||p.labels.map((n,j)=>[n,fmt(p.values[j],p.unit)]);
     el.insertAdjacentHTML("beforeend",`<div class="tw"><table><thead><tr>${{cols.map(c=>`<th>${{c}}</th>`).join("")}}</tr></thead><tbody>${{rows.map(r=>`<tr>${{r.map((c,j)=>`<td class="${{j===r.length-1&&String(c).startsWith("-")?"neg":j===r.length-1&&String(c).startsWith("+")&&c!=="+0.00%"?"pos":""}}">${{c}}</td>`).join("")}}</tr>`).join("")}}</tbody></table></div>`);}}
   else{{const box=document.createElement("div");box.className="c";el.appendChild(box);

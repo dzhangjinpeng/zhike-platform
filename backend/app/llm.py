@@ -93,14 +93,12 @@ def _mock_turn(text: str) -> dict:
         return {"intent": "integrity", "formulas": {}, "charts": {}, "chart_reasons": {},
                 "reply": "这个请求我不能执行。采购数据必须真实呈现，医用耗材的质量问题关系到患者安全，更不能为了好看而删改。"
                          "建议你在答题板里如实分析这项异常，并提出改进措施。"}
-    gen = re.search(r"生成|大屏|重新|改为|改成|订正|口径|公式|=|÷", text)
+    from .style import parse_charts, parse_style
+    gen = re.search(r"生成|大屏|重新|改为|改成|换成|换为|改用|订正|口径|公式|=|÷", text) or parse_charts(text) or parse_style(text)
     if not gen:
         return {"intent": "question", "formulas": {}, "charts": {}, "chart_reasons": {},
                 "reply": "可以先想一想：这个问题对应大屏上的哪张图？指标的分子和分母分别是什么？试着把你的思路写出来，我再帮你检查。"}
-    charts = {}
-    if "饼图" in text and ("采购金额" in text or "趋势" in text):
-        charts["trend_buy"] = "pie"
-    return {"intent": "generate", "formulas": {"ratio": _mock_ratio(text)}, "charts": charts, "chart_reasons": {},
+    return {"intent": "generate", "formulas": {"ratio": _mock_ratio(text)}, "charts": {}, "chart_reasons": {},
             "reply": "已按你写明的口径生成大屏。各项图表按财务图表规范选型，选图理由见图表下方说明。"
                      "请思考：比重类指标的取值范围应该是多少？"}
 
@@ -134,7 +132,13 @@ def _normalize_turn(raw: dict) -> dict:
         charts[key] = t if t in CHART_TYPES else default
         r = (raw.get("chart_reasons") or {}).get(key)
         reasons[key] = r if isinstance(r, str) and r.strip() else DEFAULT_REASONS.get(charts[key], "")
-    return {"intent": intent, "formulas": formulas, "charts": charts, "chart_reasons": reasons,
+    st = raw.get("style") if isinstance(raw.get("style"), dict) else {}
+    style = {}
+    if st.get("theme") in ("dark", "light", "report"):
+        style["theme"] = st["theme"]
+    if st.get("hero") in {k for k, _, _ in REQS}:
+        style["hero"] = st["hero"]
+    return {"intent": intent, "formulas": formulas, "charts": charts, "chart_reasons": reasons, "style": style,
             "reply": str(raw.get("reply") or "").strip(), "notes": notes}
 
 

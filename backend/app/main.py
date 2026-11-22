@@ -19,12 +19,13 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, chartqa, config, course, demo, evaluation, free, kb, llm, mentor, notices, overall, promptcheck, quiz, report, resources, roster, store, teacher, warning
+from . import auth, chartqa, config, course, demo, evaluation, free, kb, llm, mentor, notices, overall, promptcheck, quiz, report, resources, roster, store, style, teacher, warning
 from .cleaning import CleanError, clean, load_sample, read_frames
 from .compute import INDICATORS, STANDARD_FORMULAS, check, code_text, compute
 from .dashboard import render
 from .export import build as build_xlsx
 from .grading import grade
+from .prompts import REQS
 from .simulate import compare, risks
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -227,6 +228,25 @@ def _program_risks(m) -> list[str]:
     return out
 
 
+def _apply_style(s, text: str, parsed: dict):
+    """这一版怎么画：在上一版基础上，叠加学生这次点名的图表、风格、突出项（程序规则解析，学生写什么就画什么）。"""
+    prev = s.versions[-1] if s.versions else None
+    asked = style.parse_charts(text)
+    base = dict(prev.charts) if prev and llm.is_mock() else dict(parsed["charts"])
+    charts = {**base, **asked}
+    reasons = dict(parsed["chart_reasons"])
+    for k, t in charts.items():
+        if t != parsed["charts"].get(k):
+            reasons[k] = (prev.reasons.get(k) if prev and prev.charts.get(k) == t
+                          else f"按学生要求使用{chartqa.NAMES.get(t, t)}；是否适配这张图要回答的问题，见平台核对页的图表质量量表。")
+    vstyle = {**((prev.style or {}) if prev else {}), **parsed.get("style", {}), **style.parse_style(text)}
+    ref = prev.charts if prev else {k: d for k, _, d in REQS}
+    names = {k: t for k, t, _ in REQS}
+    new_style = {k: v for k, v in vstyle.items() if not prev or (prev.style or {}).get(k) != v}
+    changed = style.describe({k: t for k, t in charts.items() if t != ref.get(k)}, new_style, names)
+    return charts, reasons, vstyle, changed
+
+
 @app.post("/api/chat")
 def chat(body: ChatIn):
     s = _ready(_session(body.sid))
@@ -270,11 +290,12 @@ def chat(body: ChatIn):
             elif "合格率" in c["name"]:
                 wrong.append(WRONG_PANEL["min"])
     no = len(s.versions) + 1
-    v = store.Version(id=f"{s.id}-v{no}", no=no, formulas=student.formulas, charts=parsed["charts"],
-                      reasons=parsed["chart_reasons"], metrics=student, checks=checks, html="",
+    charts, reasons, vstyle, changed = _apply_style(s, text, parsed)
+    v = store.Version(id=f"{s.id}-v{no}", no=no, formulas=student.formulas, charts=charts,
+                      reasons=reasons, metrics=student, checks=checks, html="",
                       time=datetime.now().strftime("%H:%M"), own=sorted(s.formulas),
-                      prompt=promptcheck.check(text, s.formulas))
-    v.html = render(student, v.charts, v.reasons, f"v{no}", wrong)
+                      prompt=promptcheck.check(text, s.formulas), style=vstyle)
+    v.html = render(student, v.charts, v.reasons, f"v{no}", wrong, vstyle)
     s.versions.append(v)
 
     a = student.agg
@@ -290,6 +311,8 @@ def chat(body: ChatIn):
                  "source": "学生写明" if k in s.formulas else "未说明，按标准口径",
                  "standard": student.formulas[k] == STANDARD_FORMULAS[k]} for k in INDICATORS]
     reply = llm.scrub_numbers(parsed["reply"], _allowed_numbers(student))
+    if changed and llm.is_mock():
+        reply = changed + reply.replace("各项图表按财务图表规范选型", "你没有指定的图表按财务图表规范选型")
     if "ratio" not in s.formulas:
         reply += "\n\n" + RATIO_REMIND
         parsed["notes"].append(RATIO_REMIND)
