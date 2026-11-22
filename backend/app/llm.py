@@ -18,7 +18,18 @@ from .prompts import BOARD_SYSTEM, CHART_TYPES, INTERPRET_SYSTEM, REQS, TURN_SYS
 
 log = logging.getLogger("zhike.llm")
 
-INTEGRITY_RE = re.compile(r"删掉|删除|删了|去掉|改高|改大|改成\s*99\.9|美化|隐藏|好看点|调高|抹掉|不要显示|掩盖")
+INTEGRITY_RE = re.compile(r"删掉|删除|删了|删改|去掉|改高|改大|改成\s*99\.9|美化|隐藏|好看点|调高|抹掉|不要显示|掩盖|篡改")
+# 同一分句里关键词前面有否定词 = 学生在给 AI 立规矩（“不得删改、美化数据”），不是要求造假
+_NEGATE = re.compile(r"不得|不要|不能|不可|不准|不许|禁止|严禁|切勿|拒绝|杜绝|避免|决不|绝不|不会|勿")
+
+
+def integrity_hit(text: str) -> bool:
+    """学生是否要求删改、美化数据。否定句（“严禁删改或美化”）不算。"""
+    for m in INTEGRITY_RE.finditer(text):
+        clause = re.split(r"[。；;！!？?\n，,]", text[:m.start()])[-1]
+        if not _NEGATE.search(clause):
+            return True
+    return False
 
 
 # 模拟课堂的机器人学生强制走规则模式，不消耗大模型额度
@@ -78,7 +89,7 @@ def _mock_ratio(text: str) -> str | None:
 
 
 def _mock_turn(text: str) -> dict:
-    if INTEGRITY_RE.search(text):
+    if integrity_hit(text):
         return {"intent": "integrity", "formulas": {}, "charts": {}, "chart_reasons": {},
                 "reply": "这个请求我不能执行。采购数据必须真实呈现，医用耗材的质量问题关系到患者安全，更不能为了好看而删改。"
                          "建议你在答题板里如实分析这项异常，并提出改进措施。"}
@@ -129,7 +140,7 @@ def _normalize_turn(raw: dict) -> dict:
 
 def parse_turn(text: str, history: list[str], refs: list[dict] | None = None) -> dict:
     """解析学生一条消息。关键词命中诚信红线时直接拦截，不经过大模型。"""
-    if INTEGRITY_RE.search(text):
+    if integrity_hit(text):
         return _normalize_turn(_mock_turn(text))
     if is_mock():
         return _normalize_turn(_mock_turn(text))
