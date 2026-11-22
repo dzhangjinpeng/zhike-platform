@@ -43,7 +43,11 @@ class FreeError(ValueError):
 def _read(name: str, raw: bytes) -> dict[str, pd.DataFrame]:
     low = name.lower()
     if low.endswith((".xlsx", ".xls")):
-        return pd.read_excel(io.BytesIO(raw), sheet_name=None, header=None)
+        from .cleaning import CleanError, read_excel_any
+        try:
+            return read_excel_any(raw, sheet_name=None, header=None)
+        except CleanError as e:
+            raise FreeError(str(e)) from e
     if low.endswith(".csv"):
         for enc in ("utf-8-sig", "gbk"):
             try:

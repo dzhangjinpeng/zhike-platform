@@ -173,16 +173,34 @@ def load_sample(folder: Path) -> CleanResult:
     return clean(frames)
 
 
+def read_excel_any(raw: bytes, **kw):
+    """按文件内容（而不是扩展名）读表：真 .xlsx、老 .xls、改了扩展名的文件、财务软件导出的“假 xls”（其实是文本表格）都能读。"""
+    import io
+    if raw[:2] == b"PK":                       # .xlsx（zip 包）
+        return pd.read_excel(io.BytesIO(raw), engine="openpyxl", **kw)
+    if raw[:4] == bytes.fromhex("d0cf11e0"):   # 老版 .xls（OLE 复合文档）
+        return pd.read_excel(io.BytesIO(raw), engine="xlrd", **kw)
+    for enc in ("utf-8-sig", "gbk"):          # 文本导出：制表符或逗号分隔
+        try:
+            text = raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+        sep = "\t" if text.count("\t") > text.count(",") else ","
+        df = pd.read_csv(io.StringIO(text), sep=sep, header=kw.get("header", "infer"))
+        return {"Sheet1": df} if kw.get("sheet_name", 0) is None else df
+    raise CleanError("文件不是有效的 Excel 表格，请用 Excel 打开后另存为 .xlsx 再上传")
+
+
 def read_frames(files: list[tuple[str, bytes]]) -> list[tuple[str, pd.DataFrame]]:
     import io
     out = []
     for name, raw in files:
         low = name.lower()
         if low.endswith((".xlsx", ".xls")):
-            out.append((name, pd.read_excel(io.BytesIO(raw))))
+            out.append((name, read_excel_any(raw)))
         elif low.endswith(".csv"):
             try:
-                out.append((name, pd.read_csv(io.BytesIO(raw))))
+                out.append((name, pd.read_csv(io.BytesIO(raw), encoding="utf-8-sig")))
             except UnicodeDecodeError:
                 out.append((name, pd.read_csv(io.BytesIO(raw), encoding="gbk")))
         else:
