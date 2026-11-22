@@ -80,6 +80,8 @@ After=network.target
 
 [Service]
 User=zhike
+# 页面上的时间（时间线、通知、导出日期）一律按北京时间显示，不受服务器所在时区影响
+Environment=TZ=${TZ_NAME:-Asia/Shanghai}
 WorkingDirectory=$APP/backend
 ExecStart=$APP/backend/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port $PORT
 Restart=always

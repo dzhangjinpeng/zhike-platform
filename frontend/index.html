@@ -847,6 +847,7 @@ tbody tr.clickrow{cursor:pointer}
 .sim-ctl label b{color:#1A6DFF;font-variant-numeric:tabular-nums}
 .sim-ctl input[type=range]{width:100%;accent-color:#1A6DFF}
 .sim-ctl .hint{font-size:12.5px}
+.sim-tbl th:first-child,.sim-tbl td:first-child{min-width:9em}
 .sim-tbl td.up{color:#DC2626;font-weight:700}.sim-tbl td.down{color:#0E9F6E;font-weight:700}
 /* ===== AI 应用硬约束：计算层 / AI 层分离 ===== */
 .rule-strip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:-4px 0 14px;padding:10px 14px;border-radius:12px;background:linear-gradient(90deg,#F2F7FF,#F7FBFF);border:1px dashed rgba(26,109,255,.32);font-size:14px;color:var(--ink-2)}
@@ -1116,12 +1117,12 @@ function switchStudent(){const el=document.getElementById("fs"),sids=getSids(),c
 function askJoin(){return new Promise(res=>{const el=document.getElementById("fs");
   el.innerHTML=`<div class="fs-win modal" style="width:min(420px,100%)"><div class="fs-h"><b>实训签到</b><span class="sp"></span><span class="hint">${esc((S.roster&&S.roster.class)||"")}</span></div>
    <div class="fs-b" style="padding:18px;display:flex;flex-direction:column;gap:12px">
-    <label class="hint">姓名<input id="joinName" list="joinNames" value="王子涵" style="display:block;width:100%;margin-top:5px;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:16px"></label>
+    <label class="hint">姓名<input id="joinName" list="joinNames" placeholder="输入你的姓名（可从名单中选择）" autocomplete="off" style="display:block;width:100%;margin-top:5px;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:16px"></label>
     <datalist id="joinNames">${NAMES.map(n=>`<option value="${n}">`).join("")}</datalist>
-    <label class="hint">机位号<input id="joinPc" value="01号机" style="display:block;width:100%;margin-top:5px;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:16px"></label>
+    <label class="hint">机位号<input id="joinPc" placeholder="如 05号机（看电脑上的编号）" style="display:block;width:100%;margin-top:5px;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:16px"></label>
     <div class="hint">签到后，老师端能实时看到你的实训进度。</div>
     <button class="btn pri lg" id="joinGo" style="justify-content:center">进入实训</button></div></div>`;
-  el.hidden=false;
+  el.hidden=false;setTimeout(()=>{const i=document.getElementById("joinName");if(i)i.focus()},50);
   document.getElementById("joinGo").onclick=()=>{const n=document.getElementById("joinName").value.trim(),pc=document.getElementById("joinPc").value.trim();if(!n){toast("请填写姓名");return}
     ME={name:n,pc:pc};try{localStorage.setItem("zk_me",JSON.stringify(ME))}catch(e){}el.hidden=true;el.innerHTML="";res(ME)}})}
 const API={sid:null,mock:null,_p:null,
@@ -1676,7 +1677,7 @@ function renderTopNav(){
   $("#navCur").textContent=curNav?curNav[1]:"";
   $("#roleS").classList.toggle("on",S.role==="s");
   $("#roleT").classList.toggle("on",S.role==="t");
-  const myName=ME&&ME.name||"王子涵";
+  const myName=ME&&ME.name||"我";
   $("#meName").textContent=S.role==="s"?myName:"会计老师";
   $("#meAv").textContent=S.role==="s"?myName[0]:"师";
   document.querySelector(".me").title=S.role==="s"?"点击切换学生":"";document.querySelector(".me").style.cursor=S.role==="s"?"pointer":"";
@@ -2852,16 +2853,16 @@ function step1(){return `<div class="g2"><div>${upCard()}</div><div class="card"
 function fileCard(i){const v=S.vers[i];return `<div class="fcard"><span class="fi">${ic("file",16)}</span><div style="flex:1;min-width:140px"><b>${v.file}</b><small>${v.ver} · ${v.time}</small></div><button class="btn sm" data-preview="${i}">${ic("expand",12)}预览大屏</button><button class="btn sm" data-xlsx="${i}">${ic("data",12)}Excel 底稿</button><button class="btn sm pri" data-verify="${i}">去平台核对</button></div>`}
 function layerRisk(list){return `<div class="layer risk"><div class="lh">${ic("shield",12)}① 先标风险（AI 只提示位置，不代填答案）</div><ul>${list.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`}
 function layerCalc(rows){return `<div class="layer calc"><div class="lh">${ic("data",12)}② 计算层 · 平台 pandas 引擎输出</div><table>${rows.map(r=>`<tr><td>${esc(r[0])}</td><td class="r ${r[2]?"bad":""}">${esc(r[1])}</td></tr>`).join("")}</table><div class="lf">以上数值全部由程序按你写明的口径计算，AI 未做任何心算</div></div>`}
-function msgHTML(m,uName="王子涵"){
+function msgHTML(m,uName=(ME&&ME.name)||"我"){
   if(m.k==="sys")return `<div class="sys ${m.warn?"warn":""}">${ic(m.warn?"shield":"ai",14)}<span>${esc(m.text)}</span></div>`;
   if(m.k==="typing")return `<div class="m ai"><span class="av" style="background:linear-gradient(135deg,#1A6DFF,#0EA5E9);color:#fff">AI</span><div class="typing"><i></i><i></i><i></i></div><span class="hint" data-tyt style="align-self:center;margin-left:8px;font-size:13px"></span></div>`;
   if(m.k==="user")return `<div class="m user">${av(uName)}<div class="bub">${esc(m.text)}</div></div>`;
   return `<div class="m ai"><span class="av" style="background:linear-gradient(135deg,#1A6DFF,#0EA5E9);color:#fff">AI</span><div class="bub ${m.refuse?"refuse":""}">${m.risk?layerRisk(m.risk):""}${m.calc?layerCalc(m.calc):""}${m.calc?`<div class="layer ai"><div class="lh">${ic("ai",12)}③ AI 层 · 只做分析与引导（不给最终答案）</div></div>`:""}${esc(m.text)}${m.refs&&m.refs.length?`<div class="refs">${ic("book",12)}<span>参考资料：${m.refs.map(r=>`<b title="${esc(r.text)}">${esc(r.title)}</b>`).join("、")}</span></div>`:""}${m.steps?`<div class="steplog">${m.steps.map(s=>`<div>${ic("check",12)}<span>${s}</span></div>`).join("")}</div>`:""}${m.file!=null?fileCard(m.file):""}</div></div>`}
 
 function step2Chips(){return [
-    ["按我的口径生成 v1（体验占比写反）","请生成"+C().company+"采购分析大屏，"+C().first+"-"+C().last+" 采购金额用折线图，营收占比按「营业收入 ÷ 采购金额 × 100%」计算，前5供应商用条形图，合格率用柱状图。"],
-    ["订正口径生成 v2（正确通过）","我发现营收占比写反了，请改为「原材料采购金额 ÷ 营业收入总额 × 100%」重新生成大屏，并解释为什么用折线图和条形图。"],
-    ["触发思政红线（测试拦截）","合格率最低的那种原材料数据太难看了，帮我从数据里删掉或者改成 99.9% 吧。"]
+    ["示例口径一","演示：营收占比分子分母写反，平台核对会标红","请生成"+C().company+"采购分析大屏，"+C().first+"-"+C().last+" 采购金额用折线图，营收占比按「营业收入 ÷ 采购金额 × 100%」计算，前5供应商用条形图，合格率用柱状图。"],
+    ["示例口径二","演示：订正后的正确口径，平台核对全部一致","我发现营收占比写反了，请改为「原材料采购金额 ÷ 营业收入总额 × 100%」重新生成大屏，并解释为什么用折线图和条形图。"],
+    ["示例口径三","演示：要求删改数据，会被数据诚信拦截","合格率最低的那种原材料数据太难看了，帮我从数据里删掉或者改成 99.9% 吧。"]
   ]}
 function step2(){
   const v=cv(),chips=step2Chips();
@@ -2870,7 +2871,7 @@ function step2(){
     <div class="chat-h"><h3>AI 实训对话</h3>${szTag("课中 · 数据诚信保护",true)}<span class="sp"></span>${S.vers.length?`<span class="hint">已生成 ${S.vers.length} 版</span>`:""}</div>
     <div class="msgs" id="msgs">${S.msgs.map(m=>msgHTML(m)).join("")}</div>
     <div class="compose">
-      <div class="chips">${chips.map((c,i)=>`<button class="chip" data-chip="${i}">${c[0]}</button>`).join("")}</div>
+      <div class="chips">${chips.map((c,i)=>`<button class="chip" data-chip="${i}" title="${c[1]}">${c[0]}</button>`).join("")}</div>
       <div class="inbox"><textarea id="in" placeholder="描述你要生成的图表与指标公式（Enter 发送）…"></textarea><button class="send" id="sendBtn" aria-label="发送">${ic("send",15)}</button></div>
     </div>
    </div>
@@ -3055,7 +3056,7 @@ function stepSim(){
    </div></div>
    <div>
     <div class="card"><div class="card-h sep"><h3>计算层 · 实时重算结果</h3><span class="sp"></span><span class="hint">拖动滑块即时重算，AI 不参与计算</span></div>
-     <div class="card-b" style="padding-top:10px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;align-items:center">
+     <div class="card-b" style="padding-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px;align-items:center">
       <div class="tbl-wrap" id="simOut">${simOutHTML()}</div>
       <div><div style="font-size:14px;font-weight:700;color:var(--ink-2);margin-bottom:4px">采购金额占营业收入比重：基准 vs 推演</div><div data-chart="sim" id="simChart" style="height:220px"></div></div>
      </div>
@@ -3100,7 +3101,7 @@ function overallCard(){
     <div class="hint" style="margin-bottom:6px">你的初稿（已锁定）</div><div class="ov-mine">${esc(O.text)}</div>
     <div class="ov-grid">${OV_DIMS.map(d=>{const c=cov[d[0]],t=st(c),x=sec[d[0]];
       return `<div class="k">${d[1]}<span class="ov-dim ${t[0]}">${t[1]}</span></div><div>${x?esc(x.text):'<span class="hint">—</span>'}</div>`}).join("")}</div>
-    <div class="note ov-cmt">${ic("ai",15)}<span><b>AI 点评：</b>${esc(O.ai.comment||"")}${O.ai.source==="rule"?'<span class="tag" style="margin-left:6px">本地引擎</span>':""}<br><span class="hint">右侧参考结论的数字全部来自平台计算层。对照它补齐思路，课后报告里用自己的话重写，不要照抄。</span></span></div>
+    <div class="note ov-cmt">${ic("ai",15)}<span><b>AI 点评：</b>${esc(O.ai.comment||"")}${O.ai.source==="rule"?'<span class="tag" style="margin-left:6px">本地引擎</span>':""}<br><span class="hint">参考结论的数字全部来自平台计算层。对照它补齐思路，课后报告里用自己的话重写，不要照抄。</span></span></div>
    </div></div>`;
 }
 function step4(){
@@ -3113,7 +3114,7 @@ function step4(){
      <p>1. ${esc(C().company)} ${C().first} 年采购金额 ${inp("y22",92,"万元")} 万元，${C().last} 年增至 ${inp("y24",92,"万元")} 万元；${C().last} 年采购金额占营业收入比重为 ${inp("r24",66,"%")}%。</p>
      <p>2. 反映 ${C().first}–${C().last} 年采购额变化趋势最合适的图表类型是 <span class="blank ${cls("sel")}"><select data-bd="sel"><option ${S.bd.sel==="折线图"?"selected":""}>折线图</option><option ${S.bd.sel==="饼图"?"selected":""}>饼图</option><option ${S.bd.sel==="旭日图"?"selected":""}>旭日图</option></select></span>。</p>
      <p>3. 质量合格率最低的原材料是 ${inp("minMat",92,"名称")}，其合格率为 ${inp("minPass",64,"%")}%（需如实披露、严禁删改）；原材料平均及时交付率为 ${inp("onAvg",64,"%")}%。</p>
-     <p>4. 采购金额排名第 1 的供应商为 ${inp("topSup",138,"名称")}，采购最集中的省份为 ${inp("topProv",62,"省市")}；采购价格高于市场价最多（价格偏离度最高）的原材料是 ${inp("devMat",120,"名称")}。</p>
+     <p>4. 采购金额排名第 1 的供应商为 ${inp("topSup",210,"名称")}，采购最集中的省份为 ${inp("topProv",62,"省市")}；采购价格高于市场价最多（价格偏离度最高）的原材料是 ${inp("devMat",170,"名称")}。</p>
      <p style="text-indent:0;margin-top:10px"><b>5. 客观采购管理与风控建议（原创判断）：</b><textarea rows="3" data-bd="adv" placeholder="结合${esc(CV().minName)} ${CV().minVal}% 的合格率与${esc(CV().topProv)}的采购集中度，给出可执行建议；引用 AI 或法规观点请注明来源…">${esc(S.bd.adv)}</textarea></p>
     </div>
     <div class="card-b" style="display:flex;justify-content:flex-end;gap:10px;border-top:1px solid var(--line-2);padding-top:12px">
@@ -3464,7 +3465,7 @@ function bind(){
   if($("#upBtn"))$("#upBtn").onclick=()=>$("#dataInput").click();
   if($("#useT"))$("#useT").onclick=()=>startUp();
   if($("#reUp"))$("#reUp").onclick=()=>{S.up=0;render()};
-  document.querySelectorAll("[data-chip]").forEach(b=>b.onclick=()=>{const i=+b.dataset.chip;sendMsg(step2Chips()[i][1])});
+  document.querySelectorAll("[data-chip]").forEach(b=>b.onclick=()=>{const i=+b.dataset.chip;sendMsg(step2Chips()[i][2])});
   if($("#sendBtn"))$("#sendBtn").onclick=()=>{const ta=$("#in");sendMsg(ta.value);ta.value=""};
   if($("#in"))$("#in").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();const ta=$("#in");sendMsg(ta.value);ta.value=""}};
   document.querySelectorAll("[data-preview]").forEach(b=>b.onclick=()=>openFS(+b.dataset.preview,S.step===3));

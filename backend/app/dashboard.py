@@ -84,7 +84,7 @@ main{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;paddin
 .p h3{{margin:0 0 4px;font-size:13.5px;display:flex;align-items:center;gap:6px}}.p h3::before{{content:"";width:3px;height:13px;border-radius:2px;background:var(--hi)}}
 .p.bad h3::after{{content:"口径异常";margin-left:auto;font-size:11px;color:#fff;background:var(--warn);border-radius:4px;padding:1px 6px}}
 .c{{flex:1;min-height:200px}}.why{{font-size:11px;color:var(--ink2);line-height:1.5;margin-top:4px}}
-table{{width:100%;border-collapse:collapse;font-size:11.5px}}th,td{{padding:4px 6px;border-bottom:1px solid rgba(94,160,255,.14);text-align:right}}
+table{{width:100%;border-collapse:collapse;font-size:12.5px}}th,td{{padding:4px 6px;border-bottom:1px solid rgba(94,160,255,.14);text-align:right}}
 th:first-child,td:first-child{{text-align:left}}th{{color:var(--ink2);font-weight:500;position:sticky;top:0;background:#0E2350}}
 .tw{{overflow:auto;max-height:210px}}.neg{{color:#34D399}}.pos{{color:#FCA5A5}}
 footer{{text-align:center;font-size:11px;color:var(--ink2);padding:0 0 14px}}
@@ -105,11 +105,13 @@ function opt(p){{
   if(t==="line")return{{tooltip:{{...TT,trigger:"axis"}},grid:{{top:24,left:56,right:18,bottom:24}},xAxis:{{type:"category",data:L,...AX}},
     yAxis:{{type:"value",scale:true,...AX}},series:[{{type:"line",data:V,smooth:.3,symbolSize:8,lineStyle:{{width:3,color:p.bad?"#F87171":"#38BDF8"}},
     itemStyle:{{color:p.bad?"#F87171":"#38BDF8"}},areaStyle:{{color:"rgba(56,189,248,.12)"}},label:{{...lbl,position:"top"}}}}]}};
-  if(t==="bar"||t==="hbar"){{const h=t==="hbar";const cat={{type:"category",data:L,inverse:h,...AX,axisLabel:{{...AX.axisLabel,interval:0,rotate:!h&&L.length>5?30:0}}}};
-    const val={{type:"value",...AX,...yRange(p)}};
-    return{{tooltip:TT,grid:{{top:22,left:h?84:50,right:h?70:14,bottom:!h&&L.length>5?46:24}},xAxis:h?val:cat,yAxis:h?cat:val,
+  if(t==="bar"||t==="hbar"){{const h=t==="hbar";const rot=!h&&(L.length>5||L.some(x=>String(x).length>4));
+    const cat={{type:"category",data:L,inverse:h,...AX,axisLabel:{{...AX.axisLabel,interval:0,rotate:rot?30:0}}}};
+    // 横向条形图每根条末尾已标数值，数值轴刻度不再显示，避免金额刻度挤在一起
+    const val={{type:"value",...AX,...yRange(p),axisLabel:{{...AX.axisLabel,show:!h}}}};
+    return{{tooltip:TT,grid:{{top:22,left:h?84:50,right:h?70:14,bottom:rot?58:24}},xAxis:h?val:cat,yAxis:h?cat:val,
     series:[{{type:"bar",barMaxWidth:22,data:V.map(v=>({{value:v,itemStyle:{{color:p.warn&&v<p.warn?"#F87171":C[0],borderRadius:h?[0,4,4,0]:[4,4,0,0]}}}})),
-    label:{{...lbl,position:h?"right":"top"}}}}]}};}}
+    label:{{...lbl,position:h?"right":"top"}},labelLayout:{{hideOverlap:true}}}}]}};}}
   if(t==="pie")return{{tooltip:TT,color:C,series:[{{type:"pie",radius:["30%","66%"],data:L.map((n,i)=>({{name:n,value:V[i]}})),
     label:{{color:"#E6EEFF",fontSize:10.5,formatter:"{{b}} {{d}}%"}}}}]}};
   if(t==="radar")return{{tooltip:TT,radar:{{indicator:L.map(n=>({{name:n,max:Math.max(...V)*1.1}})),axisName:{{color:"#8FA6CC"}}}},

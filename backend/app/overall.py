@@ -120,7 +120,7 @@ def _rule_report(fx: dict) -> dict:
                  f"采购金额占营业收入比重由 {ratio[first]}% 变为 {ratio[last]}%，采购是主要成本项，需要持续控制。"},
         {"key": "price", "title": "价格",
          "text": f"价格偏离度均值为 {fx['价格偏离度均值（%）']}%，{fx['原材料种数']} 种原材料中有 {fx['采购价高于市场价的原材料数']} 种采购价高于市场价，"
-                 f"其中 {fx['价格偏离度最高的原材料']}偏离最高，是议价的重点。"},
+                 f"其中{fx['价格偏离度最高的原材料']}偏离最高，是议价的重点。"},
         {"key": "quality", "title": "质量",
          "text": f"{fx['合格率最低的原材料']}合格率最低" + (f"，低于 99.6% 预警线的还有：{'、'.join(low)}" if len(low) > 1 else "")
                  + "。医用耗材质量直接关系患者安全，必须如实披露并跟踪整改。"},
@@ -175,7 +175,7 @@ def _rule_comment(cov: list[dict]) -> str:
         parts.append(f"还没有写到：{'、'.join(missed)}")
     if nodata:
         parts.append(f"写到了但没有引用数据：{'、'.join(nodata)}")
-    return ("；".join(parts) + "。对照右侧参考结论补齐思路，用自己的话重写。") if parts else "六个维度都写到了且有数据支撑，结构完整。"
+    return ("；".join(parts) + "。对照参考结论补齐思路，用自己的话重写。") if parts else "六个维度都写到了且有数据支撑，结构完整。"
 
 
 def submit(s, text: str) -> dict:

@@ -26,7 +26,9 @@ def simulate(m: Metrics, params: dict) -> dict:
     dev = float(((items["采购单价"] * k - items["市场价格"]) / items["市场价格"]).mean() * 100)
     ontime = items.apply(lambda r: (1 - c) * r["ontime"] + c * NEW_SUPPLIER_ONTIME if r["省/自治区"] == top else r["ontime"],
                          axis=1).mean()
-    share = top_amt * (1 - c) * k / amt * 100
+    # 集中度与大屏、答题板同一口径：分母用采购明细合计（明细合计≠全年采购额，混用会出现两个不同的占比）
+    det = float(items["采购金额"].sum())
+    share = top_amt * (1 - c) * k / (det * k + prem_cost) * 100
     bad = round(a["min_pass"]["qty"] * (1 - p["qual"] / 100))
     return {
         "params": p,
