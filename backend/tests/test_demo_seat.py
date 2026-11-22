@@ -31,3 +31,17 @@ def test_join_by_seat_no_name():
     """平台不收集姓名：填了机位号就以机位号作为标识"""
     j = c.post("/api/session", json={"name": "某某", "pc": "7"}).json()
     assert j["name"] == j["pc"] == "07号机"
+
+
+def test_rejoin_same_seat_tells_old_page_replaced():
+    """同机位在另一个页面重新签到：旧页面收到 replaced，不会自动刷新去把新页面顶掉"""
+    a = c.post("/api/session", json={"pc": "12"}).json()["sid"]
+    b = c.post("/api/session", json={"pc": "12"}).json()["sid"]
+    assert a != b
+    r = c.get(f"/api/inbox?sid={a}")
+    assert r.status_code == 404 and r.json()["detail"] == "replaced"
+    assert c.get(f"/api/inbox?sid={b}").status_code == 200
+    c.post("/api/teacher/demo-seat/reset")
+    s = c.post("/api/session", json={"pc": config.demo_pc()}).json()["sid"]
+    c.post("/api/teacher/demo-seat/reset")
+    assert c.get(f"/api/inbox?sid={s}").json()["detail"] == "reset"

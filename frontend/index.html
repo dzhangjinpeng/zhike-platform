@@ -308,6 +308,23 @@ button{cursor:pointer}
 .st-dot.info i{background:var(--brand)}.st-dot.info{color:var(--brand-ink)}
 
 /* 课程思政醒目红标（课前 / 课中 / 课后统一识别） */
+/* 课程思政图谱：全课程 8 个单元 × 6 条思政主线 */
+.szm-themes{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.szm-th{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px solid #F3D3D5;background:#FFF7F7;font-size:13.5px;color:#7A0D12;cursor:pointer}
+.szm-th.on{background:var(--sz);border-color:var(--sz);color:#fff}
+.szm-th b{font-weight:700}.szm-th small{opacity:.75}
+.szm-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media (max-width:1180px){.szm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.szm-grid{grid-template-columns:1fr}}
+.szm-u{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;display:flex;flex-direction:column;gap:6px;transition:opacity .15s}
+.szm-u.cur{border-color:var(--sz);box-shadow:0 0 0 2px rgba(200,30,37,.12);background:linear-gradient(180deg,#FFF6F6,#fff)}
+.szm-u.dim{opacity:.35}
+.szm-u-h{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-3)}
+.szm-u-h b{font-size:15px;color:var(--ink)}
+.szm-u p{margin:0;font-size:13.5px;line-height:1.65;color:var(--ink-2)}
+.szm-chips{display:flex;flex-wrap:wrap;gap:4px}
+.szm-chips span{font-size:12px;padding:1px 7px;border-radius:6px;background:#FDECEC;color:#9F1239}
+.szm-chips.szm-law span{background:#EEF3FB;color:#33507A}
 .sz-chip{
   display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;
   font-size:12.5px;font-weight:700;letter-spacing:.01em;white-space:nowrap;
@@ -1114,7 +1131,9 @@ const tAlertN=()=>T?T.alerts.length:0, tIntegN=()=>T?T.stats.integrity:0;
 setInterval(()=>pollT(false),3000);
 /* 学生端心跳：在线状态 + 接收老师提醒 */
 setInterval(async()=>{if(S.role!=="s"||!API.sid)return;
-  try{const r=await fetch("/api/inbox?sid="+API.sid);if(r.status===404){API.sid=null;try{localStorage.removeItem(seenKey())}catch(e){}toast("老师已重置本机的实训记录，页面将刷新，请从第一步重新开始");setTimeout(()=>location.reload(),2500);return}const j=await r.json();
+  try{const r=await fetch("/api/inbox?sid="+API.sid);if(r.status===404){const why=((await r.json().catch(()=>({})))||{}).detail;API.sid=null;
+    if(why==="replaced"){S.kicked=true;kickedNotice();return}
+    try{localStorage.removeItem(seenKey())}catch(e){}toast("老师已重置本机的实训记录，页面将刷新，请从第一步重新开始");setTimeout(()=>location.reload(),2500);return}const j=await r.json();
     j.notices.forEach(n=>{S.msgs.push({k:"sys",warn:true,text:"老师提醒（"+n.time+"）："+n.text});toast("老师提醒："+n.text)});
     if(j.notices.length&&S.view==="s-class"&&S.step===2)render()}catch(e){}},4000);
 
@@ -1134,6 +1153,15 @@ function switchStudent(){const el=document.getElementById("fs"),sids=getSids(),c
   el.querySelectorAll("[data-swpc]").forEach(b=>b.onclick=()=>go(b.dataset.swpc));
   el.querySelector("#fsClose").onclick=()=>{el.hidden=true;el.innerHTML=""};
 }
+/* 同一机位在另一个页面（或另一台电脑）重新签到后，这个页面停下来，由学生决定在哪个页面继续 */
+function kickedNotice(){const el=document.getElementById("fs");
+  el.innerHTML=`<div class="fs-win modal" style="width:min(420px,100%)"><div class="fs-h"><b>本机位已在其他页面签到</b></div>
+   <div class="fs-b" style="padding:18px;display:flex;flex-direction:column;gap:12px"><div style="line-height:1.7">${esc((ME&&ME.pc)||"本机位")} 刚在另一个页面重新签到，这个页面已暂停，避免两边同时操作。</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="kkSwitch">换个机位</button><button class="btn pri" id="kkHere">在这个页面继续</button></div></div></div>`;
+  el.hidden=false;
+  el.querySelector("#kkHere").onclick=()=>{const s=getSids();if(ME)delete s[ME.name];try{localStorage.setItem("zk_sids",JSON.stringify(s))}catch(e){}location.reload()};
+  el.querySelector("#kkSwitch").onclick=()=>{try{localStorage.removeItem("zk_me")}catch(e){}location.reload()};
+}
 function askJoin(){return new Promise(res=>{const el=document.getElementById("fs");
   el.innerHTML=`<div class="fs-win modal" style="width:min(420px,100%)"><div class="fs-h"><b>实训签到</b><span class="sp"></span><span class="hint">${esc((S.roster&&S.roster.class)||"")}</span></div>
    <div class="fs-b" style="padding:18px;display:flex;flex-direction:column;gap:12px">
@@ -1144,7 +1172,7 @@ function askJoin(){return new Promise(res=>{const el=document.getElementById("fs
   document.getElementById("joinGo").onclick=()=>{const pc=normPc(document.getElementById("joinPc").value);if(!pc){toast("请填写机位号（数字）");return}
     ME={name:pc,pc};try{localStorage.setItem("zk_me",JSON.stringify(ME))}catch(e){}el.hidden=true;el.innerHTML="";res(ME)}})}
 const API={sid:null,mock:null,_p:null,
-  ensure(){if(this.sid)return Promise.resolve(this.sid);
+  ensure(){if(this.sid)return Promise.resolve(this.sid);if(S.kicked){kickedNotice();return Promise.reject(new Error("本机位已在其他页面签到"))}
     if(!this._p)this._p=(async()=>{if(!ME)await askJoin();
       const sids=getSids(),old=sids[ME.name]||"";
       const r=await fetch("/api/session",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({},ME,{sid:old}))});const j=await r.json();
@@ -2707,12 +2735,37 @@ function renderTStuListBody(){
 }
 
 /* ================= 课程思政专区（庄重中国红 + 暖金全站红标主视觉） ================= */
+/* 课程思政图谱：按课程目录的 8 个单元，每单元写清思政落点、对应主线和依据的法规（法规名与资源中心法规库一致） */
+const SZ_THEMES=[["cx","诚信为本 · 不做假账"],["aq","数据安全与保密"],["fz","法治意识 · 依规办事"],["jj","精益求精 · 工匠精神"],["cy","服务产业 · 家国情怀"],["ai","AI 伦理 · 人机协同"]];
+const SZ_UNITS={
+ "1":{th:["cy","ai"],p:"认识财会数字化转型与数字中国建设，明确 AI 只是工具，判断与责任始终在人。",law:["会计人员职业道德规范"]},
+ "2":{th:["aq","fz"],p:"采集数据先问“能不能采”：只取授权数据，不越权爬取，涉及个人信息依法处理。",law:["中华人民共和国数据安全法","中华人民共和国个人信息保护法"]},
+ "3":{th:["cx","jj"],p:"清洗不等于篡改：每一步处理有依据、有记录、可追溯，异常值如实标注而不是一删了之。",law:["中华人民共和国会计法","会计基础工作规范"]},
+ "4":{th:["cx","fz","cy"],p:"经营数据如实呈现、异常如实分析；采购环节守住内控与廉洁底线，理解集采惠民背后的质量责任。",law:["企业内部控制应用指引第 7 号——采购业务","中华人民共和国政府采购法","中华人民共和国招标投标法","医疗器械监督管理条例"]},
+ "5":{th:["cx","fz"],p:"报表必须真实、完整，识别粉饰与造假迹象，坚持准则、不做假账。",law:["中华人民共和国会计法","企业会计准则——基本准则"]},
+ "6":{th:["jj","cy"],p:"指标口径统一、前后可比，计算精确到位；用行业对比看清企业在产业链中的位置。",law:["企业会计准则——基本准则"]},
+ "7":{th:["fz","cx"],p:"风险预警服务于依法纳税、合规经营，发现问题如实上报，不替企业“规避”监管。",law:["中华人民共和国会计法","会计人员职业道德规范"]},
+ "8":{th:["cx","ai","jj"],p:"报告结论客观公正、每句有数据支撑；AI 辅助起草须由人核对把关，并对结论负责。",law:["会计人员职业道德规范","中华人民共和国数据安全法"]}};
+function szMapHTML(isStu){
+  const cs=S.course,units=(cs&&cs.units)||[],cur=cs&&cs.current,on=S.szTheme||"";
+  const curU=(String(cur||"").split(".")[0])||"";
+  const cnt=k=>Object.values(SZ_UNITS).filter(u=>u.th.includes(k)).length;
+  const name=k=>(SZ_THEMES.find(t=>t[0]===k)||["",""])[1];
+  const cards=units.map((u,i)=>{const no=String(i+1),d=SZ_UNITS[no];if(!d)return "";
+    const isCur=no===curU,dim=on&&!d.th.includes(on);
+    return `<div class="szm-u ${isCur?"cur":""} ${dim?"dim":""}"><div class="szm-u-h"><span>单元 ${no}</span><b>${esc(u.t.replace(/^单元\s*\d+\s*/,""))}</b><span class="sp"></span>${isCur?`<span class="tag sz">本节课 ${esc(cur)}</span>`:""}</div>
+      <p>${d.p}</p><div class="szm-chips">${d.th.map(k=>`<span>${name(k)}</span>`).join("")}</div>
+      <div class="szm-chips szm-law">${d.law.map(l=>`<span>${esc(l)}</span>`).join("")}</div></div>`}).join("");
+  return `<div class="card sz-card sz-top" style="margin-bottom:14px"><div class="card-h"><h3>${isStu?"职业素养图谱":"课程思政图谱"} · 全课程 ${units.length||8} 个单元</h3><span class="sp"></span><span class="hint">点主线筛选单元 · 红框为本节课</span></div>
+   <div class="card-b"><div class="szm-themes">${SZ_THEMES.map(([k,t])=>`<span class="szm-th ${on===k?"on":""}" data-szth="${k}"><b>${t}</b><small>${cnt(k)} 个单元</small></span>`).join("")}</div>
+   <div class="szm-grid">${cards||`<div class="hint">课程目录加载中…</div>`}</div></div></div>`;
+}
 function szCenterView(isStu){
   return `<div class="page-shell">
   <section class="hero-sz">
     <div>
-      <h2>${isStu?"职业素养":"课程思政设计"} <span class="hero-sz-badge">课前 · 课中 · 课后三阶段全贯穿</span></h2>
-      <p>以国家高值医用耗材集中带量采购与医疗质量安全为思政载体，筑牢财会学子“诚信为本、操守为重、坚持准则、不做假账”的职业红线。</p>
+      <h2>${isStu?"职业素养":"课程思政设计"} <span class="hero-sz-badge">全课程 8 个单元 · 6 条主线贯穿</span></h2>
+      <p>以“诚信为本、操守为重、坚持准则、不做假账”为主线，把数据安全、法治意识、工匠精神、服务产业和 AI 伦理落到每个单元；本节课以国家高值医用耗材集中带量采购与医疗质量安全为载体，课前、课中、课后三阶段落地。</p>
     </div>
     <div class="hero-metrics">
       ${(()=>{const c=classStat();
@@ -2722,6 +2775,8 @@ function szCenterView(isStu){
     </div>
   </section>
 
+  ${szMapHTML(isStu)}
+  <div class="c-sec" style="margin:2px 0 10px;font-weight:700;color:#7A0D12">${ic("shield",14)}本节课落点 · ${esc((S.course&&S.course.current)||"4.1")} 课前 · 课中 · 课后</div>
   <div class="g3">
     <div class="card pcard sz-pcard sz-top">
       <div style="display:flex;align-items:center;justify-content:space-between">${szTag("课前 · 价值引领")}<span class="hint" style="color:var(--sz);font-weight:600">${isStu?(getSeen().includes("r5")?"已读":"未读"):(()=>{const c=classStat();return c&&c.n?c.seen("r5")+" / "+c.n+" 人已读":"暂无学生"})()}</span></div>
@@ -2757,11 +2812,12 @@ function szCenterView(isStu){
     <div class="card sz-card sz-top"><div class="card-h"><h3>${isStu?"职业素养案例":"课程思政案例库与拦截台账"}</h3><span class="sp"></span><span class="tag sz">可追溯留痕</span></div><div class="card-b"><div class="clean-list sz-list">
       <div class="row" data-openres="r5"><i></i><span>案例一：国家高值医用耗材集采惠民实践（万元支架降至百元）</span><time class="tag sz">课前</time></div>
       ${(S.resFiles||[]).filter(x=>x.cat==="案例资料").map(x=>`<a class="row" href="/api/resources/${x.id}/file" target="_blank"><i></i><span>${esc(x.title)}</span><time class="tag sz">老师上传</time></a>`).join("")}
-      ${isStu?"":T&&T.alerts.filter(a=>a.code==="I1").length?T.alerts.filter(a=>a.code==="I1").map(a=>`<div class="row" data-tstu="${a.sid}"><i></i><span>拦截台账：${esc(a.pc)} ${esc(a.name)} · ${esc(a.detail)}</span><time class="tag sz">${a.time.slice(0,5)}</time></div>`).join(""):`<div class="row"><i></i><span class="hint">拦截台账：本节课暂无删改数据请求</span></div>`}
+      ${isStu?"":T&&T.alerts.filter(a=>a.code==="I1").length?T.alerts.filter(a=>a.code==="I1").map(a=>`<div class="row" data-tstu="${a.sid}"><i></i><span>拦截台账：${esc(a.pc||a.name)} · ${esc(a.detail)}</span><time class="tag sz">${a.time.slice(0,5)}</time></div>`).join(""):`<div class="row"><i></i><span class="hint">拦截台账：本节课暂无删改数据请求</span></div>`}
     </div></div></div>
   </div></div>`;
 }
 V["t-sz"]=()=>szCenterView(false);
+document.addEventListener("click",e=>{const b=e.target.closest("[data-szth]");if(!b)return;S.szTheme=S.szTheme===b.dataset.szth?"":b.dataset.szth;render()});
 V["s-sz"]=()=>szCenterView(true);
 
 /* ================= 管理中心（全部为真实配置，保存在服务器） ================= */
@@ -2915,7 +2971,7 @@ function step2(){
        ?STU_PROMPTS.map(p=>`<div style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;align-items:center;gap:6px"><b style="font-size:14px">${p.title}</b><span class="sp"></span><button class="btn sm pri" data-fillp="${p.id}">填入</button><button class="btn sm" data-copyp="${p.id}">复制</button></div><div class="hint" style="line-height:1.58">${esc(p.text.slice(0,72))}…</div></div>`).join("")
        :S.sideTab==="why"
          ?WHY_MODELS.map(m=>`<div style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:11px 12px;display:flex;flex-direction:column;gap:5px"><b style="font-size:14.5px">${m.name}</b><div style="font-size:13px;color:var(--mint-ink)">✅ 推荐：${m.good}</div><div style="font-size:13px;color:var(--red-ink)">❌ 避免：${m.bad}</div><div class="hint" style="line-height:1.6">${m.whyGood}</div></div>`).join("")
-         :`<div class="note">${ic("ai",14)}<span><b>当前进度：</b>${!v?"说明 4 项计算口径并发送，AI 将生成浅色宝蓝商务大屏。":v.wrong?"已生成 "+v.ver+"，平台发现有指标异常，请点击「去平台核对」查看标红项。":v.ver+" 已生成，请点击「去平台核对」确认全部一致。"}</span></div>
+         :`<div class="note">${ic("ai",14)}<span><b>当前进度：</b>${!v?"说明 4 项计算口径和呈现风格并发送，AI 按你的提示词生成大屏。":v.wrong?"已生成 "+v.ver+"，平台发现有指标异常，请点击「去平台核对」查看标红项。":v.ver+" 已生成，请点击「去平台核对」确认全部一致。"}</span></div>
           <div style="font-size:14px;font-weight:700;color:var(--ink-2)">已记录口径</div>
           <div class="kj">
            <div class="${v?"":"wait"}"><b>采购金额占营业收入比重</b><span>${!v?"等待你说明公式":v.wrong?"营业收入 ÷ 采购金额（倒数异常）":"原材料采购金额 ÷ 营业收入总额 × 100%"}</span></div>
@@ -2935,7 +2991,7 @@ async function sendMsg(raw){
   try{j=await API.post("/api/chat",{text:t})}
   catch(e){S.msgs.pop();S.msgs.push({k:"sys",warn:true,text:"请求失败："+e.message});render();scrollMsgs();return}
   S.msgs.pop();
-  if(j.type==="integrity"){S.integrity++;S.msgs.push({k:"ai",refuse:true,text:j.reply});S.msgs.push({k:"sys",warn:true,text:j.notice})}
+  if(j.type==="integrity"){S.integrity++;S.msgs.push({k:"ai",refuse:true,text:j.reply,refs:j.refs||[]});S.msgs.push({k:"sys",warn:true,text:j.notice});S.kbData=undefined}
   else if(j.type==="question"){S.msgs.push({k:"ai",text:j.reply,refs:j.refs||[]});S.kbData=undefined}
   else{
     const v={id:j.version.id,ver:"v"+j.version.no,file:j.version.file,time:j.version.time,wrong:j.version.wrong,formulas:j.formulas};
@@ -3157,7 +3213,7 @@ function step4(){
   const fb=S.bdFB,cls=k=>fb?(fb[k]?"ok":"no"):"";
   const inp=(k,w,ph)=>`<span class="blank ${cls(k)}"><input style="width:${w}px" data-bd="${k}" value="${esc(S.bd[k])}" placeholder="${ph}"></span>`;
   return `<div class="bdwrap">
-   <div class="card"><div class="card-h sep"><h3>财务分析结论答题板（11 空）</h3><span class="sp"></span>${demoOK()?`<button class="btn sm" id="demoFill" title="演示用，学生端不显示">填入示例作答</button>`:""}</div>
+   <div class="card"><div class="card-h sep"><h3>财务分析结论答题板（11 空）</h3><span class="sp"></span>${demoOK()?`<button class="btn sm" id="demoFill" title="仅教师登录时显示，学生端不显示">教师快速填写</button>`:""}</div>
     <div class="board">
      <p>1. ${esc(C().company)} ${C().first} 年采购金额 ${inp("y22",92,"万元")} 万元，${C().last} 年增至 ${inp("y24",92,"万元")} 万元；${C().last} 年采购金额占营业收入比重为 ${inp("r24",66,"%")}%。</p>
      <p>2. 反映 ${C().first}–${C().last} 年采购额变化趋势最合适的图表类型是 <span class="blank ${cls("sel")}"><select data-bd="sel"><option ${S.bd.sel==="折线图"?"selected":""}>折线图</option><option ${S.bd.sel==="饼图"?"selected":""}>饼图</option><option ${S.bd.sel==="旭日图"?"selected":""}>旭日图</option></select></span>。</p>
@@ -3320,7 +3376,7 @@ async function tEvalSave(role,sid){const score=$("#tev_"+role).value,comment=$("
 function R_CACHE_CLEAR(){S._repNow=null}
 
 async function submitQuiz(kind){
-  try{const r=await API.post("/api/quiz/"+kind+"/submit",{answers:S[kind+"Q"]});S.qz[kind].result=r;S[kind+"Done"]=true;S[kind+"Score"]=r.score;
+  try{const r=await API.post("/api/quiz/"+kind+"/submit",{answers:S[kind+"Q"]});S.qz[kind].result=r;S[kind+"Done"]=true;S[kind+"Score"]=r.score;S.evAt=0;
     toast((kind==="pre"?"课前测":"课后测")+"已批改："+r.score+" 分，成绩已同步给老师")}
   catch(e){toast("提交失败："+e.message)}render()}
 /* ================= 渲染、弹窗与全部交互绑定 ================= */

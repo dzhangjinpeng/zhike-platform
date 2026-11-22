@@ -165,12 +165,28 @@ def all_sessions(every: bool = False) -> list[Session]:
         return [s for s in _sessions.values() if every or s.cls == cur]
 
 
+# 被删掉的会话记下原因，学生端据此决定：老师重置 → 刷新重来；被同机位的新页面顶替 → 停下提示，不再自动重连（避免两个页面互相顶来顶去）
+_gone: dict[str, str] = {}
+
+
+def gone_reason(sid: str) -> str:
+    return _gone.get(sid, "")
+
+
+def _drop(sid: str, reason: str) -> None:
+    _sessions.pop(sid, None)
+    _gone[sid] = reason
+    if len(_gone) > 2000:
+        for k in list(_gone)[:1000]:
+            _gone.pop(k, None)
+
+
 def clear() -> None:
     """清空当前班级的课堂数据，其他班级不受影响。"""
     cur = config.ROSTER.get("class", "")
     with _lock:
         for sid in [k for k, s in _sessions.items() if s.cls == cur]:
-            del _sessions[sid]
+            _drop(sid, "reset")
 
 
 def rename_class(old: str, new: str) -> None:
@@ -186,13 +202,13 @@ def remove_pc(pc: str) -> int:
     with _lock:
         sids = [k for k, s in _sessions.items() if s.cls == cur and config.norm_pc(s.pc) == pc]
         for sid in sids:
-            del _sessions[sid]
+            _drop(sid, "reset")
     return len(sids)
 
 
-def remove(sid: str) -> None:
+def remove(sid: str, reason: str = "replaced") -> None:
     with _lock:
-        _sessions.pop(sid, None)
+        _drop(sid, reason)
 
 
 def find_version(vid: str) -> tuple[Session, Version] | None:

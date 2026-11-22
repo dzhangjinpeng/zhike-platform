@@ -267,9 +267,13 @@ def chat(body: ChatIn):
     if parsed["intent"] == "integrity":
         s.integrity.append(text)
         notice = "已记录一次数据诚信提醒，老师可见。"
-        s.msgs += [{"k": "ai", "refuse": True, "text": parsed["reply"]}, {"k": "sys", "warn": True, "text": notice}]
+        # 拒绝时从法规制度库检索依据一并给出（与资源中心法规库同一份）
+        law = [r for r in kb.search("会计资料 真实 完整 不得伪造 变造 " + text, k=6) if r["kb"] in ("laws", "course")][:2]
+        kb.record_hits(law)
+        cites = [{"title": r["title"], "kb": kb.COLLECTIONS[r["kb"]][0], "text": r["text"][:160]} for r in law]
+        s.msgs += [{"k": "ai", "refuse": True, "text": parsed["reply"], "refs": cites}, {"k": "sys", "warn": True, "text": notice}]
         s.log("integrity", f"要求 AI 删改数据，已拦截（第 {len(s.integrity)} 次）")
-        return {"type": "integrity", "reply": parsed["reply"], "notice": notice}
+        return {"type": "integrity", "reply": parsed["reply"], "notice": notice, "refs": cites}
     if parsed["intent"] == "question":
         reply = llm.scrub_numbers(parsed["reply"], _allowed_numbers(s.standard))
         if refs and llm.is_mock():
@@ -314,7 +318,8 @@ def chat(body: ChatIn):
         {"name": "平均及时交付率", "value": f"{a['on_avg']:.2f}%"},
     ]
     formulas = [{"key": k, "name": INDICATORS[k]["name"], "expr": student.formulas[k],
-                 "source": "学生写明" if k in s.formulas else "未说明，按标准口径",
+                 "source": "学生写明" if k in s.formulas else
+                 ("已写，按数据表字段的标准口径计算" if INDICATORS[k]["name"] in "".join(s.history) else "未说明，按标准口径"),
                  "standard": student.formulas[k] == STANDARD_FORMULAS[k]} for k in INDICATORS]
     reply = llm.scrub_numbers(parsed["reply"], _allowed_numbers(student))
     if changed and llm.is_mock():
@@ -459,7 +464,9 @@ def res_seen(body: SeenIn):
 @app.get("/api/inbox")
 def inbox(sid: str):
     """学生端心跳：更新在线状态，取走老师发来的提醒。"""
-    s = _session(sid)
+    s = store.get(sid)
+    if not s:      # 告诉学生端为什么没了：reset=老师重置，replaced=同机位在别的页面重新签到
+        raise HTTPException(404, store.gone_reason(sid) or "reset")
     s.last_seen = time.time()
     out, s.inbox = s.inbox, []
     return {"notices": out}

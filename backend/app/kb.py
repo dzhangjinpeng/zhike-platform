@@ -191,12 +191,31 @@ def _grams(s: str) -> set[str]:
 _STOP = _grams("请问一下怎么什么为什么如何这个那个可以应该老师我们你们他们是不是有没有一下")
 
 
+# 财务课常见的同义说法：学生问法和资料原文用词不同（“比重/占比”“图表/折线图”），检索时一并带上
+_SYN = {
+    "比重": "占比 比率", "占比": "比重 比率", "比率": "占比 比重",
+    "图表": "折线图 柱状图 条形图 饼图 选图", "选图": "图表 折线图 柱状图", "什么图": "折线图 柱状图 条形图 饼图",
+    "合格率": "质量 不合格 抽检", "质量": "合格率 不合格",
+    "交付": "及时交付率 交付率", "偏离": "价格偏离度 市场价格", "价格": "价格偏离度 市场价格 议价",
+    "集中": "集中度 断供 区域", "断供": "集中度 区域 供应商", "供应商": "采购 合同 招标",
+    "怎么办": "建议 改进 措施 整改", "改进": "建议 措施 整改",
+    "删": "删除 删改 真实 完整", "改数据": "删改 篡改 真实 完整", "造假": "伪造 变造 真实 完整",
+    "保密": "数据安全 个人信息", "隐私": "个人信息 数据安全",
+}
+
+
+def _expand(q: str) -> set[str]:
+    extra = " ".join(v for key, v in _SYN.items() if key in q)
+    return (_grams(extra) - _STOP) if extra else set()
+
+
 def search(q: str, k: int = 3) -> list[dict]:
     st = _load_state()
     on = {c for c in COLLECTIONS if st.get("on", {}).get(c, True)}
     qg = _grams(q) - _STOP
     if not qg:
         return []
+    qx = _expand(q) - qg
     need = min(2, len(qg))
     hits = []
     for d in documents():
@@ -204,11 +223,11 @@ def search(q: str, k: int = 3) -> list[dict]:
             continue
         for i, c in enumerate(d["chunks"]):
             cg = _grams(c)
-            inter = len(qg & cg)
+            inter = len(qg & cg) + 0.5 * min(len(qx & cg), len(qg))   # 同义词命中算半个，且不超过原问题的长度
             if inter < need:
                 continue
             score = inter / (len(qg) ** 0.5 * max(1, len(cg)) ** 0.25)
-            cover = inter / len(qg)   # 问题里的词有多少出现在这段里
+            cover = min(1.0, inter / len(qg))   # 问题里的词有多少出现在这段里
             hits.append({"doc": d["id"], "kb": d["kb"], "title": d["title"], "chunk": i, "text": c,
                          "score": round(score, 3), "cover": round(cover, 2)})
     hits.sort(key=lambda h: -h["score"])
