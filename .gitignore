@@ -1,0 +1,21 @@
+# 运行环境与缓存
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+dist/
+.claude/
+
+# 密钥与口令
+backend/.env
+
+# 老师的设置、上传资料、课堂存档（服务器上保留，不进仓库）
+backend/data/uploads/
+
+# 课程平台原始下载（付费教学资源，不上传）
+backend/data/cailian_raw/
+backend/data/cailian_course/
+
+# 开发脚本与文档
+scripts_dev/
+docs/

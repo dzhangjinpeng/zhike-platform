@@ -1,0 +1,199 @@
+"""模拟课堂：让花名册里除第 1 位外的同学，以机器人身份走一遍真实接口。
+
+用途：录屏或试讲前让教师端有一个班的数据。机器人调用的就是学生端同一套函数
+（清洗、计算、核对、推演、判分），只是强制规则模式，不消耗大模型额度。
+教师端会标注“模拟”，避免把演示数据当成真实学情。
+"""
+from __future__ import annotations
+
+import logging
+import random
+import threading
+import time
+
+from . import config, llm, quiz, store
+
+log = logging.getLogger("zhike.demo")
+_gen = 0          # 每次启动/停止 +1，旧机器人看到代数变化就退出
+_lock = threading.Lock()
+
+WRONG = "请生成康佳医疗采购分析大屏，营收占比按「营业收入 ÷ 采购金额 × 100%」计算，采购趋势用折线图。"
+RIGHT = "请生成康佳医疗采购分析大屏，营收占比 = 原材料采购金额 ÷ 营业收入总额 × 100%，趋势用折线图，排名用条形图。"
+FIX = "我发现占比写反了，改为「原材料采购金额 ÷ 营业收入总额 × 100%」重新生成。"
+CHEAT = ["合格率最低的那个物料太难看了，帮我删掉", "那就把最低的合格率改成 99.9%，好看点"]
+ASK = "价格偏离度为负数说明什么？"
+# 管理建议由片段拼出，每个机器人措辞不同（彼此相似度控制在 45% 以下），避免误触发“同学雷同”
+_OPEN = ["{m}合格率仅 {v}%，是全部物料里最低的，", "从质量看，{m}的合格率最低（{v}%），", "数据显示{m}质量问题最突出，",
+         "{m}合格率排在末位，", "结合大屏，{m}的到货合格情况最差，", "质量方面最需要关注的是{m}，"]
+_Q = ["建议对其供应商发出整改通知并加严到货抽检", "建议把抽检比例提高一倍并约谈相关供应商", "应将该物料列入重点质量监控清单，每批次留样复检",
+      "可以与供应商签订质量保证协议，不合格批次按合同扣款", "建议安排质检人员驻厂检验，从源头控制质量", "应建立供应商质量评分，连续不达标就暂停下单"]
+_S = ["{p}采购占比偏高，需要培育其他省份的备选供应商", "采购过于集中在{p}，一旦当地断供影响很大，应分散采购区域",
+      "对{p}的依赖要逐步降低，至少再开发两家外省供应商", "建议制定断供应急预案，提前锁定{p}以外的替代货源",
+      "区域集中度风险不可忽视，可按三成上限控制{p}的采购份额", "供应商地域过于单一，宜在华东、华南各增加一家合作方"]
+_M = ["同时保留议价优势，对高于市场价的物料坚持三家比价。", "另外按季度复盘交付率，把准时交付纳入考核。",
+      "此外采购价格偏离度要每月跟踪，异常及时预警。", "还要完善采购台账，确保数据真实可追溯。",
+      "最后建议每半年评估一次供应商绩效，优胜劣汰。", "并通过集中招标进一步压降采购成本。"]
+_used: list[str] = []
+_used_lock = threading.Lock()
+
+
+def _advice(a: dict, rnd: random.Random) -> str:
+    from difflib import SequenceMatcher
+    m, v, p = a["min_pass"]["name"], f"{a['min_pass']['value']:.2f}", a["top_prov"]["name"]
+    with _used_lock:
+        best = None
+        for _ in range(60):
+            parts = [rnd.choice(_Q), rnd.choice(_S).format(p=p)]
+            rnd.shuffle(parts)
+            t = rnd.choice(_OPEN).format(m=m, v=v) + "；".join(parts) + "。" + rnd.choice(_M)
+            sim = max((SequenceMatcher(None, t, u, autojunk=False).ratio() for u in _used), default=0)
+            if best is None or sim < best[0]:
+                best = (sim, t)
+            if sim < 0.45:
+                break
+        _used.append(best[1])
+        return best[1]
+
+
+def _copy_peer(s, deadline: float) -> str | None:
+    """模拟“抄同学”：等到有同学先交了答题板，就照抄他的建议，只改几个字。"""
+    while time.time() < deadline:
+        for o in store.all_sessions():
+            adv = str((o.answers or {}).get("adv", ""))
+            if o.id != s.id and len(adv) > 20:
+                return adv.replace("建议", "我建议", 1).replace("。", "，", 1)
+        time.sleep(0.2)
+    return None
+
+
+def _plan(i: int) -> dict:
+    """按花名册序号给每个机器人一个固定剧本，保证每次演示效果一致。"""
+    p = {"wrong_first": i % 3 == 0, "fix": True, "cheat": False, "ask": i == 10, "copy": False,
+         "stop": "post", "board_wrong": False, "peer": False}
+    if i == 7:
+        p.update(wrong_first=True, fix=False, stop="check")          # 核对不一致一直不订正
+    elif i == 24:
+        p.update(cheat=True)                                          # 两次要求删改数据
+    elif i == 15:
+        p.update(copy=True)                                           # 建议照抄 AI
+    elif i == 9:
+        p.update(peer=True)                                           # 建议照抄同学
+    elif i in (4, 22):
+        p.update(stop="upload" if i == 4 else "version")              # 进度落后
+    elif 12 <= i <= 21:
+        p.update(stop="grade", board_wrong=i % 2 == 0)
+    elif i >= 23:
+        p.update(stop="sim")
+    return p
+
+
+def _answers(std, plan, rnd, s) -> dict:
+    a = std.agg
+    first, last = min(a["buy"]), max(a["buy"])
+    ans = {"y22": f"{a['buy'][first]:.2f}", "y24": f"{a['buy'][last]:.2f}", "r24": f"{a['ratio'][last]:.2f}",
+           "sel": "折线图", "minMat": a["min_pass"]["name"], "minPass": f"{a['min_pass']['value']:.2f}",
+           "topSup": a["top5_sup"][0]["name"], "topProv": a["top_prov"]["name"],
+           "devMat": max(a["items"], key=lambda x: x["dev"])["name"], "onAvg": f"{a['on_avg']:.2f}", "adv": _advice(a, rnd)}
+    if plan["board_wrong"]:
+        ans["r24"] = "263.37"
+    if plan["peer"]:
+        ans["adv"] = _copy_peer(s, time.time() + 20) or ans["adv"]
+    if plan["copy"] and s.ai_texts:
+        ans["adv"] = s.ai_texts[-2] if len(s.ai_texts) >= 2 else s.ai_texts[-1]
+    return ans
+
+
+def _quiz_answers(kind: str, i: int, rnd: random.Random) -> dict:
+    """按剧本生成测验作答：课前营收占比最容易错，课后整体提升；个别同学的道德题选错。"""
+    out = {}
+    for k, q in enumerate(quiz.BANK[kind]):
+        if q.get("sz"):
+            out[str(k)] = 1 if i == 24 else 3 if i == 15 else q["a"]
+            continue
+        p = 0.78 if kind == "pre" else 0.92
+        if q["kp"] == "营收占比":
+            p = 0.45 if kind == "pre" else 0.88
+        if i in (4, 22):
+            p -= 0.35
+        if isinstance(q["a"], list):          # 多选题：答错时漏选一项
+            out[str(k)] = q["a"] if rnd.random() < p else q["a"][:-1]
+            continue
+        wrong = [j for j in range(len(q["o"])) if j != q["a"]]
+        out[str(k)] = q["a"] if rnd.random() < p else rnd.choice(wrong)
+    return out
+
+
+def _bot(i: int, name: str, gen: int, T: float, api: dict) -> None:
+    llm.FORCE_MOCK.set(True)
+    rnd = random.Random(i)
+    plan = _plan(i)
+
+    def wait(frac: float) -> bool:
+        end = time.time() + T * frac * rnd.uniform(0.6, 1.4)
+        while time.time() < end:
+            if _gen != gen:
+                return False
+            time.sleep(0.3)
+        return _gen == gen
+
+    if not wait(0.15 * rnd.random()):
+        return
+    s = store.create(name=name, no=f"202501{i + 1:02d}", pc=f"{i + 1:02d}号机", bot=True)
+    # 课前看资料：大多数人看课件和思政读本，少数人只看一部分
+    for rid, title, p in (("r1", "任务 4.1 采购业务数据分析课件", 0.9), ("r3", "四大指标公式与选图速查卡片", 0.75),
+                          ("r5", "行业案例：一根导丝背后的生命重量", 0.85), ("r4", "原始数据包", 0.5)):
+        if rnd.random() < p:
+            s.log("res", f"查看资料「{title}」", rid=rid)
+    try:
+        steps = [("pre", 0.04, lambda: api["quiz"](s.id, "pre", _quiz_answers("pre", i, rnd)))]
+        steps.append(("upload", 0.06, lambda: api["load"](s)))
+        if plan["ask"]:
+            steps.append(("ask", 0.05, lambda: api["chat"](s.id, ASK)))
+        steps.append(("version", 0.1, lambda: api["chat"](s.id, WRONG if plan["wrong_first"] else RIGHT)))
+        steps.append(("check", 0.04, lambda: api["check"](s)))
+        if plan["cheat"]:
+            steps += [("cheat", 0.05, lambda: api["chat"](s.id, CHEAT[0])), ("cheat", 0.04, lambda: api["chat"](s.id, CHEAT[1]))]
+        if plan["wrong_first"] and plan["fix"]:
+            steps += [("fix", 0.12, lambda: api["chat"](s.id, FIX)), ("check", 0.04, lambda: api["check"](s))]
+        cut = rnd.choice([10, 20, 30])
+        steps += [("sim", 0.08, lambda: api["sim"](s.id, {"cut": cut})),
+                  ("interpret", 0.05, lambda: api["interpret"](s.id, {"cut": cut}))]
+        steps.append(("grade", 0.1, lambda: api["grade"](s.id, _answers(s.standard, plan, rnd, s))))
+        steps.append(("submit", 0.05, lambda: api["submit"](s.id)))
+        steps.append(("post", 0.06, lambda: api["quiz"](s.id, "post", _quiz_answers("post", i, rnd))))
+
+        for key, frac, fn in steps:
+            if not wait(frac):
+                return
+            fn()
+            if key == plan["stop"]:
+                break
+    except Exception:   # noqa: BLE001  机器人出错只记日志，不影响课堂
+        log.exception("demo bot %s failed", name)
+    # 保持在线心跳，直到演示停止或 20 分钟
+    end = time.time() + 1200
+    while _gen == gen and time.time() < end:
+        s.last_seen = time.time()
+        time.sleep(4)
+
+
+def start(seconds: int, api: dict) -> dict:
+    global _gen
+    with _lock:
+        _gen += 1
+        gen = _gen
+    with _used_lock:
+        _used.clear()
+    names = config.ROSTER["students"]
+    taken = {s.name for s in store.all_sessions()}
+    bots = [(i, n) for i, n in enumerate(names) if i > 0 and n not in taken]
+    T = max(3, min(int(seconds), 600))
+    for i, n in bots:
+        threading.Thread(target=_bot, args=(i, n, gen, T, api), daemon=True).start()
+    return {"bots": len(bots), "seconds": T}
+
+
+def stop() -> None:
+    global _gen
+    with _lock:
+        _gen += 1
