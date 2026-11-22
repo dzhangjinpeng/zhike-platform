@@ -22,7 +22,7 @@ RULES = [
     ("合格率", "质量合格率分析", 15, "大屏核对合格率口径 5；答题板最低合格率原材料 5、合格率数值 5"),
     ("交付率", "原材料及时交付率分析", 15, "大屏核对及时交付率口径 5；答题板平均及时交付率 10"),
     ("大屏", "采购主题分析可视化综合大屏呈现", 15, "生成大屏 5；最终版大屏核对全部通过 5；答题板趋势图表选型 5"),
-    ("主题分析", "康佳医疗采购主题分析", 10, "答题板第 5 题管理建议有数据、有依据 10；与 AI 回复高度相似扣 5"),
+    ("主题分析", "康佳医疗采购主题分析", 10, "整体分析结论覆盖规模、价格、质量、交付、集中度、建议 6 个维度各 1（有数据支撑才得满分）；答题板第 5 题管理建议 4；与 AI 回复高度相似扣 5"),
 ]
 CHECK_NOTE = "口径核对分：首个大屏即一致得满分，写错后自行订正得 80%，最终仍不一致不得分"
 DEDUCT = "学术诚信：每触发一次数据诚信拦截（要求删改、美化数据）从总分扣 5，最低 0 分"
@@ -89,7 +89,7 @@ def _score(s: store.Session, x: dict) -> dict:
         round(5 * _row_credit(s, lambda n: "合格率" in n) + hit("minMat", 5) + hit("minPass", 5), 1),
         round(5 * _row_credit(s, lambda n: "交付率" in n) + hit("onAvg", 10), 1),
         (5 if s.versions else 0) + (5 if s.versions and s.versions[-1].ok else 0) + hit("sel", 5),
-        max(0, hit("adv", 10) - (5 if x["copy"] else 0)),
+        max(0, (s.overall or {}).get("score", 0) + hit("adv", 4) - (5 if x["copy"] or (s.overall or {}).get("sim", 0) >= config.COPY_THRESHOLD else 0)),
     ]
     deduct = 5 * x["integ"]
     return {"pts": pts, "deduct": deduct, "total": round(max(0, sum(pts) - deduct), 1)}
@@ -108,6 +108,11 @@ def class_report() -> dict:
             ss = sess[x["sid"]]
             r["answers"] = {k: str((ss.answers or {}).get(k, "")) for k, _ in BOARD_COLS} if ss.answers else None
             r["ok"] = dict((ss.board or {}).get("ok", {})) or None
+            oa = ss.overall or {}
+            r["overall"] = {"text": oa["text"], "score": oa["score"], "sim": round(oa.get("sim", 0) * 100),
+                            "missed": [c["name"] for c in oa["cov"] if not c["hit"]],
+                            "nodata": [c["name"] for c in oa["cov"] if c["hit"] and not c["data"] and c["key"] != "advice"],
+                            "comment": oa["ai"].get("comment", "")} if oa else None
             r.update({"board": x["board"], "pre": x["pre"], "post": x["post"], "integ": x["integ"],
                       "copy": x["copy"], "submitted": x["submitted"], "risk": x.get("risk", "ok")})
         else:
@@ -184,6 +189,19 @@ def report_xlsx() -> bytes:
         s4.column_dimensions[get_column_letter(i)].width = w
     s4.append([])
     s4.append(["说明：红色为程序判错的空；只列出提交过答题板的学生。"])
+
+    s5 = wb.create_sheet("整体分析结论")
+    s5.append(["姓名", "学号", "学生初稿（提交后锁定）", "维度得分/6", "未写到的维度", "写到但无数据", "与 AI 相似度%", "AI 点评"])
+    for x in r["rows"]:
+        ov = x.get("overall")
+        if ov:
+            s5.append([x["name"] + ("（模拟）" if x["bot"] else ""), x["no"], ov["text"], ov["score"], "、".join(ov["missed"]),
+                       "、".join(ov["nodata"]), ov["sim"], ov["comment"]])
+            s5.cell(row=s5.max_row, column=3).alignment = Alignment(wrap_text=True, vertical="top")
+    for c in s5[1]:
+        c.font, c.fill = Font(bold=True, color="FFFFFF"), fill
+    for i, w in enumerate([12, 12, 70, 10, 22, 18, 12, 50], 1):
+        s5.column_dimensions[get_column_letter(i)].width = w
 
     s3 = wb.create_sheet("计分规则")
     s3.append(["任务清单（4.1 采购分析任务评价表）", "分值", "平台计算方法"])

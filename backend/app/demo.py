@@ -103,6 +103,22 @@ def _answers(std, plan, rnd, s) -> dict:
     return ans
 
 
+def _overall_text(a: dict, rnd: random.Random) -> str:
+    """机器人的整体分析初稿：有人写得全，有人只写一两个维度、不引数据（数字全部来自计算层）。"""
+    last = max(a["buy"])
+    parts = [f"{last} 年采购金额占营业收入比重为 {a['ratio'][last]:.2f}%，采购是公司最主要的成本。",
+             f"价格偏离度均值为 {a['dev_avg']:.2f}%，整体采购价格低于市场价，议价能力较好。",
+             f"{a['min_pass']['name']} 合格率只有 {a['min_pass']['value']:.2f}%，是质量短板。",
+             f"平均及时交付率 {a['on_avg']:.2f}%，个别供应商交付偏慢。",
+             f"{a['top_prov']['name']}采购占比 {a['top_prov']['share']:.2f}%，区域过于集中，有断供风险。",
+             "建议加严到货抽检、约谈质量差的供应商，并在外省开发备选供应商。"]
+    k = rnd.choice([6, 6, 4, 3])
+    txt = "".join(parts[:k - 1] + [parts[-1]])
+    if len(txt) < 80:
+        txt += "整体来看采购管理还有提升空间，需要在质量和供应商结构上持续改进，形成闭环管理。"
+    return txt
+
+
 def _quiz_answers(kind: str, i: int, rnd: random.Random) -> dict:
     """按剧本生成测验作答：课前营收占比最容易错，课后整体提升；个别同学的道德题选错。"""
     out = {}
@@ -159,6 +175,7 @@ def _bot(i: int, name: str, gen: int, T: float, api: dict) -> None:
         steps += [("sim", 0.08, lambda: api["sim"](s.id, {"cut": cut})),
                   ("interpret", 0.05, lambda: api["interpret"](s.id, {"cut": cut}))]
         steps.append(("grade", 0.1, lambda: api["grade"](s.id, _answers(s.standard, plan, rnd, s))))
+        steps.append(("overall", 0.08, lambda: api["overall"](s.id, _overall_text(s.standard.agg, rnd))))
         steps.append(("submit", 0.05, lambda: api["submit"](s.id)))
         steps.append(("post", 0.06, lambda: api["quiz"](s.id, "post", _quiz_answers("post", i, rnd))))
 

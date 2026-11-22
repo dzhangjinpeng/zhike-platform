@@ -711,6 +711,19 @@ tbody tr.clickrow{cursor:pointer}
 .ckwrap{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
 .bdwrap{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;align-items:start}
 @media (max-width:1100px){.ckwrap,.bdwrap{grid-template-columns:1fr}}
+.ov-card{margin-top:16px}
+.ov-dims{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.ov-dim{font-size:13px;padding:3px 10px;border-radius:999px;background:var(--line-2);color:var(--ink-2,#5B6B85);border:1px solid transparent}
+.ov-dim.ok{background:var(--mint-soft);color:var(--mint-ink)}.ov-dim.half{background:#FEF3C7;color:#92400E}.ov-dim.no{background:var(--red-soft);color:var(--red-ink)}
+.ov-ta{width:100%;box-sizing:border-box;min-height:150px;font:inherit;font-size:15px;line-height:1.7;padding:10px 12px;border:1px solid var(--line);border-radius:10px;resize:vertical}
+.ov-cnt{font-size:13px;color:var(--ink-3,#8A97AD)}
+.ov-mine{background:var(--bg-2,#F7F9FC);border:1px solid var(--line-2);border-radius:10px;padding:12px 14px;font-size:14.5px;line-height:1.75;white-space:pre-wrap}
+.ov-grid{display:grid;grid-template-columns:150px minmax(0,1fr);border:1px solid var(--line-2);border-radius:10px;overflow:hidden;margin-top:12px}
+.ov-grid>div{padding:10px 12px;border-bottom:1px solid var(--line-2);font-size:14.5px;line-height:1.7}
+.ov-grid>div:nth-last-child(-n+2){border-bottom:0}
+.ov-grid .k{background:var(--bg-2,#F7F9FC);font-weight:600;display:flex;flex-direction:column;gap:6px}
+.ov-cmt{margin-top:12px}
+@media (max-width:640px){.ov-grid{grid-template-columns:1fr}.ov-grid .k{flex-direction:row;align-items:center;justify-content:space-between}}
 .board{font-size:15.5px;line-height:2.55;color:var(--ink);padding:14px 20px 18px}
 .board p{margin:0 0 6px;text-indent:2em}
 .blank{display:inline-flex;align-items:center;vertical-align:baseline}
@@ -1065,6 +1078,7 @@ async function restoreState(){
     S.integrity=st.integrity;
     if(st.answers)S.bd=Object.assign({},S.bd,st.answers);
     if(st.board)S.bdFB=boardFB(st.board);
+    S.ov=st.overall||null;
     if(st.sim)S.sim=Object.assign({},S.sim,st.sim);
     S.submitted=st.submitted;S.step=st.step;
     if(st.step>1)toast("已恢复你的实训进度")}
@@ -3048,8 +3062,32 @@ function mentorHTML(){
    <ul>${M.standards.map(x=>`<li class="${x.hit?"y":""}"><span class="ix">${x.hit?"✓":"·"}</span><span>${x.text}<em>${x.source}${x.hit?" · 你的建议已覆盖":" · 建议补充"}</em></span></li>`).join("")}</ul>
    <div class="hint" style="padding:0 12px 10px">${M.hit>=2?"建议有数据、有依据，接近企业实际做法。":"试着把上面的岗位标准和大屏数据结合起来，再完善第 5 题。"}</div></div>`;
 }
+const OV_DIMS=[["scale","采购规模与成本"],["price","价格"],["quality","质量"],["delivery","交付"],["concentration","供应商与区域集中度"],["advice","结论与建议"]];
+function overallCard(){
+  const fb=S.bdFB;if(!(fb&&fb.all))return `<div class="card ov-card"><div class="card-h sep"><h3>整体分析结论</h3>${kdTag("难点")}</div><div class="card-b" style="padding-top:12px"><div class="note">${ic("shield",15)}<span>答题板 11 空全部做对后解锁：把价格、质量、交付、集中度串起来，回答“采购整体怎么样、主要风险在哪、该怎么改”。</span></div></div></div>`;
+  const O=S.ov;
+  if(!O){const n=(S.ovDraft||"").trim().length;
+    return `<div class="card ov-card"><div class="card-h sep"><h3>整体分析结论 · 先写你的初稿</h3>${kdTag("难点")}</div><div class="card-b" style="padding-top:12px">
+     <p class="hint" style="margin:0">答题板是分维度的结论，这里要你<b>串起来下一个整体判断</b>。建议覆盖下面 6 个维度，每个判断都用大屏上的数据支撑（至少 80 字）：</p>
+     <div class="ov-dims">${OV_DIMS.map(d=>`<span class="ov-dim">${d[1]}</span>`).join("")}</div>
+     <textarea class="ov-ta" id="ovTa" placeholder="例：先说采购整体怎么样，再分别说价格、质量、交付、供应商与区域集中度，最后给出整体结论和可执行建议…">${esc(S.ovDraft||"")}</textarea>
+     <div style="display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap"><span class="ov-cnt" id="ovCnt">${n} / 80 字</span><span class="sp"></span>
+      <span class="hint" style="font-size:13px">提交后初稿锁定，才能看到 AI 参考结论</span>
+      <button class="btn pri" id="ovBtn" ${S.ovBusy?"disabled":""}>${S.ovBusy?"AI 正在对照…":"锁定初稿，查看 AI 参考结论"}</button></div>
+    </div></div>`}
+  const cov={};O.cov.forEach(c=>cov[c.key]=c);
+  const st=c=>!c||!c.hit?["no","未写到"]:(c.data||c.key==="advice")?["ok","写到了 ✓"]:["half","没引数据"];
+  const sec={};O.ai.sections.forEach(x=>sec[x.key]=x);
+  return `<div class="card ov-card"><div class="card-h sep"><h3>整体分析结论 · 你的初稿 vs AI 参考结论</h3>${kdTag("难点")}<span class="sp"></span><span class="card-score ${O.score>=5?"mint":""}">${O.score}<small>/ 6 维度</small></span></div>
+   <div class="card-b" style="padding-top:12px">
+    <div class="hint" style="margin-bottom:6px">你的初稿（已锁定）</div><div class="ov-mine">${esc(O.text)}</div>
+    <div class="ov-grid">${OV_DIMS.map(d=>{const c=cov[d[0]],t=st(c),x=sec[d[0]];
+      return `<div class="k">${d[1]}<span class="ov-dim ${t[0]}">${t[1]}</span></div><div>${x?esc(x.text):'<span class="hint">—</span>'}</div>`}).join("")}</div>
+    <div class="note ov-cmt">${ic("ai",15)}<span><b>AI 点评：</b>${esc(O.ai.comment||"")}${O.ai.source==="rule"?'<span class="tag" style="margin-left:6px">本地引擎</span>':""}<br><span class="hint">右侧参考结论的数字全部来自平台计算层。对照它补齐思路，课后报告里用自己的话重写，不要照抄。</span></span></div>
+   </div></div>`;
+}
 function step4(){
-  if(S.submitted)return `<div class="card done-card"><div class="di">${ic("check",24)}</div><h2 style="margin:0 0 8px">实训成果已提交！</h2><p class="hint" style="margin:0 0 18px">你的大屏 ${cv().ver} 与 11 空分析结论已归档，请继续完成课后测评（含职业道德情景题）。</p><a class="btn pri lg" href="#s-post">前往课后测评与个人报告</a></div>`;
+  if(S.submitted)return `<div class="card done-card"><div class="di">${ic("check",24)}</div><h2 style="margin:0 0 8px">实训成果已提交！</h2><p class="hint" style="margin:0 0 18px">你的大屏 ${cv().ver} 、11 空答题板和整体分析结论已归档，请继续完成课后测评（含职业道德情景题）。</p><a class="btn pri lg" href="#s-post">前往课后测评与个人报告</a></div>`;
   const fb=S.bdFB,cls=k=>fb?(fb[k]?"ok":"no"):"";
   const inp=(k,w,ph)=>`<span class="blank ${cls(k)}"><input style="width:${w}px" data-bd="${k}" value="${esc(S.bd[k])}" placeholder="${ph}"></span>`;
   return `<div class="bdwrap">
@@ -3063,14 +3101,14 @@ function step4(){
     </div>
     <div class="card-b" style="display:flex;justify-content:flex-end;gap:10px;border-top:1px solid var(--line-2);padding-top:12px">
      <button class="btn" id="gradeBtn">AI 追问批改</button>
-     <button class="btn pri" id="submitWorkBtn" ${fb&&fb.all?"":"disabled"}>确认提交实训成果</button>
+     <button class="btn pri" id="submitWorkBtn" ${fb&&fb.all&&S.ov?"":"disabled"} title="${fb&&fb.all&&!S.ov?"先在下方写整体分析结论":""}">确认提交实训成果</button>
     </div>
    </div>
    <div class="card"><div class="card-h sep"><h3>AI 批改${fb&&fb.mentor?" + 企业导师点评":""}</h3></div>
     ${!fb?`<div class="card-b" style="padding-top:14px"><div class="note">${ic("ai",15)}<span>填写完毕后点击「AI 追问批改」，系统将按 ±0.01 核验数值并查验建议原创度。</span></div></div>`
     :`<div class="fbl">${fb.items.map(it=>`<div class="${it[0]?"y":"x"}"><span class="ix">${it[0]?"✓":"!"}</span><span>${it[1]}</span></div>`).join("")}</div>${mentorHTML()}`}
    </div>
-  </div>`;
+  </div>${overallCard()}`;
 }
 V["s-class"]=()=>`<div class="page-shell">
   <div class="page-head"><h1>AI 实训工作台</h1><span class="ph-sub">任务 4.1 ${esc(C().company)}采购业务大数据分析 · 5 步闭环</span><span class="sp"></span>${API.mock===null?"":API.mock?`<span class="tag">本地引擎</span>`:`<span class="tag m">已连接大模型</span>`}${szTag("课中",true)}<a class="btn sm" href="#s-free" title="不是实训内容，用自己的数据做可视化">${ic("search",13)}自由分析</a></div>
@@ -3437,6 +3475,12 @@ function bind(){
     let g;try{g=await API.post("/api/board/grade",{answers:S.bd})}catch(e){toast("批改失败："+e.message);return}
     S.bdFB=boardFB(g);render();
   };
+  if($("#ovTa"))$("#ovTa").oninput=e=>{S.ovDraft=e.target.value;const c=$("#ovCnt");if(c)c.textContent=e.target.value.trim().length+" / 80 字"};
+  if($("#ovBtn"))$("#ovBtn").onclick=async()=>{const t=(S.ovDraft||"").trim();
+    if(t.length<80){toast("至少写 80 字，把价格、质量、交付、集中度串起来");return}
+    if(!confirm("提交后初稿锁定，不能再改。确定提交吗？"))return;
+    S.ovBusy=true;render();
+    try{S.ov=await API.post("/api/overall",{text:t});toast("初稿已锁定，看看 AI 参考结论和你差在哪")}catch(e){toast(e.message)}finally{S.ovBusy=false;render()}};
   if($("#submitWorkBtn"))$("#submitWorkBtn").onclick=async()=>{try{await API.post("/api/submit",{answers:{}})}catch(e){toast("提交失败："+e.message);return}S.submitted=true;toast("恭喜！实训大屏与答题板已成功归档");render()};
 }
 loadAuth().then(route);

@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, config, course, demo, free, kb, llm, mentor, notices, quiz, report, resources, roster, store, teacher, warning
+from . import auth, config, course, demo, free, kb, llm, mentor, notices, overall, quiz, report, resources, roster, store, teacher, warning
 from .cleaning import CleanError, clean, load_sample, read_frames
 from .compute import INDICATORS, STANDARD_FORMULAS, check, code_text, compute
 from .dashboard import render
@@ -156,7 +156,7 @@ def session_state(sid: str):
         "versions": [{"id": v.id, "no": v.no, "file": f"{s.clean.company}采购分析大屏_v{v.no}.html", "time": v.time, "wrong": not v.ok}
                      for v in s.versions],
         "msgs": s.msgs, "integrity": len(s.integrity),
-        "answers": s.answers, "board": s.board, "submitted": s.submitted,
+        "answers": s.answers, "board": s.board, "submitted": s.submitted, "overall": s.overall,
         "sim": s.last_sim["scen"]["params"] if s.last_sim else None,
     }
 
@@ -375,11 +375,30 @@ def board(body: BoardIn):
     return g
 
 
+class OverallIn(BaseModel):
+    sid: str
+    text: str
+
+
+@app.post("/api/overall")
+def overall_submit(body: OverallIn):
+    """整体分析结论：学生初稿提交后锁定，再返回 AI 参考结论与逐维度对照。"""
+    s = _ready(_session(body.sid))
+    if not (s.board and s.board["all"]):
+        raise HTTPException(400, "先把答题板 11 空全部做对，再写整体分析结论")
+    try:
+        return overall.submit(s, body.text)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
 @app.post("/api/submit")
 def submit(body: BoardIn):
     s = _ready(_session(body.sid))
     if not (s.board and s.board["all"]):
         raise HTTPException(400, "答题板还有未通过的空，请先订正")
+    if not s.overall:
+        raise HTTPException(400, "请先写整体分析结论")
     s.submitted = True
     s.log("submit", "提交实训成果")
     return {"ok": True}
@@ -527,6 +546,7 @@ def teacher_demo(body: DemoIn):
         "sim": lambda sid, p: simulate_api(SimIn(sid=sid, params=p)),
         "interpret": lambda sid, p: interpret_api(SimIn(sid=sid, params=p)),
         "grade": lambda sid, a: board(BoardIn(sid=sid, answers=a)),
+        "overall": lambda sid, t: overall_submit(OverallIn(sid=sid, text=t)),
         "submit": lambda sid: submit(BoardIn(sid=sid, answers={})),
         "quiz": lambda sid, kind, a: quiz_submit(kind, QuizIn(sid=sid, answers=a)),
     })

@@ -146,6 +146,7 @@ def detail(s: store.Session) -> dict:
     out["msgs"] = s.msgs
     out["events"] = [{"time": _hm(e["ts"]), "kind": e["kind"], "text": e["text"]} for e in s.events]
     out["answers"] = s.answers
+    out["overall"] = s.overall
     out["checks"] = s.versions[-1].checks if s.versions else []
     out["errors"] = sorted(_err_labels(s))
     out["quiz"] = {k: quiz.result(s, k) for k in quiz.KINDS}

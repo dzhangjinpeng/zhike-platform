@@ -15,6 +15,11 @@ GOOD = {"y22": "589922.19", "y24": "615672.34", "r24": "37.97", "sel": "折线�
         "topSup": "江西嘉华医疗有限责任公司", "topProv": "江西省", "devMat": "二尖瓣球囊扩张导管", "onAvg": "97.84", "adv": "建议加严 Pilot 导丝到货抽检，分散江西以外的采购来源。"}
 
 
+OVERALL_FULL = ("2024 年采购金额占营业收入比重为 37.97%，采购是最主要的成本。价格偏离度均值为 -2.35%，采购价格总体低于市场价。"
+                "Pilot 导丝合格率 99.63% 最低，质量是短板。平均及时交付率 97.84%，交付总体稳定。江西省采购占比 36.89%，供应商区域集中，有断供风险。"
+                "建议加严抽检并开发外省备选供应商。")
+
+
 def test_class_report_and_export():
     c.post("/api/teacher/reset")
     name = config.ROSTER["students"][0]
@@ -23,6 +28,7 @@ def test_class_report_and_export():
     c.post("/api/chat", json={"sid": sid, "text": "营收占比按「营业收入 ÷ 采购金额 × 100%」计算，生成大屏"})
     c.post("/api/chat", json={"sid": sid, "text": "改为「原材料采购金额 ÷ 营业收入总额 × 100%」重新生成"})
     c.post("/api/board/grade", json={"sid": sid, "answers": GOOD})
+    c.post("/api/overall", json={"sid": sid, "text": OVERALL_FULL})
 
     r = c.get("/api/teacher/report").json()
     me = next(x for x in r["rows"] if x["name"] == name)
@@ -35,7 +41,7 @@ def test_class_report_and_export():
     assert r["avg"] == 99.6 and sum(x["pts"] for x in r["rules"]) == 100 and len(r["rules"]) == 8
 
     wb = load_workbook(io.BytesIO(c.get("/api/teacher/report.xlsx").content))
-    assert wb.sheetnames == ["全班成绩", "班级概况", "答题板明细", "计分规则"]
+    assert wb.sheetnames == ["全班成绩", "班级概况", "答题板明细", "整体分析结论", "计分规则"]
     assert wb["答题板明细"]["A2"].value == name and wb["答题板明细"]["L2"].value == GOOD["devMat"]
     assert wb["全班成绩"]["B2"].value == name and wb["全班成绩"]["E2"].value == 99.6
     c.post("/api/teacher/reset")

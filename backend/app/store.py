@@ -65,6 +65,7 @@ class Session:
     copy_src: str = ""                       # 相似度最高的那条 AI 回复（作为证据）
     submitted: bool = False
     quiz: dict = field(default_factory=dict)   # pre/post -> {answers, right, score, ts}
+    overall: dict | None = None             # 整体分析结论：学生初稿 + 覆盖维度 + AI 参考结论
     free: dict = field(default_factory=dict)   # 自由分析：{name, df, profile, sheets, charts}
 
     def log(self, kind: str, text: str, **extra) -> None:

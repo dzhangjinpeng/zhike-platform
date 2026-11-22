@@ -23,6 +23,11 @@ def _stu(ov, sid):
     return next(x for x in ov["students"] if x["sid"] == sid)
 
 
+OVERALL = ("2024 年采购金额占营业收入比重为 37.97%，采购是最主要的成本。价格偏离度均值为负，采购价格总体低于市场价。"
+           "Pilot 导丝合格率 99.63% 最低，质量是短板。平均及时交付率 97.84%。江西省采购最集中，有断供风险。"
+           "建议加严抽检并开发外省备选供应商。")
+
+
 def test_overview_and_alerts():
     c.post("/api/teacher/reset")
     a = _join("王子涵", "01号机")
@@ -36,6 +41,8 @@ def test_overview_and_alerts():
     q = c.post("/api/simulate/interpret", json={"sid": a["sid"], "params": {"cut": 20}}).json()["questions"]
     g = c.post("/api/board/grade", json={"sid": a["sid"], "answers": {**GOOD, "adv": q[1]}}).json()
     assert g["all"]
+    assert c.post("/api/submit", json={"sid": a["sid"], "answers": {}}).status_code == 400   # 还没写整体结论
+    assert c.post("/api/overall", json={"sid": a["sid"], "text": OVERALL}).status_code == 200
     assert c.post("/api/submit", json={"sid": a["sid"], "answers": {}}).json()["ok"]
 
     # b：两次要求删数据
