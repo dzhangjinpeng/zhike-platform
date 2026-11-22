@@ -180,6 +180,16 @@ def rename_class(old: str, new: str) -> None:
                 s.cls = new
 
 
+def remove_pc(pc: str) -> int:
+    """重置演示机位：只删当前班级里坐在这台机器上的学生记录，其他学生不受影响。返回删了几条。"""
+    cur = config.ROSTER.get("class", "")
+    with _lock:
+        sids = [k for k, s in _sessions.items() if s.cls == cur and config.norm_pc(s.pc) == pc]
+        for sid in sids:
+            del _sessions[sid]
+    return len(sids)
+
+
 def remove(sid: str) -> None:
     with _lock:
         _sessions.pop(sid, None)

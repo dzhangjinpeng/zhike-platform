@@ -220,7 +220,8 @@ def start(seconds: int, api: dict) -> dict:
         _used.clear()
     names = config.ROSTER["students"]
     taken = {s.name for s in store.all_sessions()}
-    bots = [(i, n) for i, n in enumerate(names) if i > 0 and n not in taken]
+    seat = config.demo_pc()      # 演示机位留给老师现场操作，模拟学生不占
+    bots = [(i, n) for i, n in enumerate(names) if i > 0 and n not in taken and f"{i + 1:02d}号机" != seat]
     T = max(3, min(int(seconds), 600))
     for i, n in bots:
         threading.Thread(target=_bot, args=(i, n, gen, T, api), daemon=True).start()

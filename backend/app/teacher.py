@@ -115,7 +115,7 @@ def overview() -> dict:
               for i, n in enumerate(config.ROSTER["students"]) if n not in joined]
 
     return {
-        "class": config.ROSTER["class"], "roster": len(config.ROSTER["students"]), "now": _hm(now),
+        "class": config.ROSTER["class"], "roster": len(config.ROSTER["students"]), "now": _hm(now), "demo_pc": config.demo_pc(),
         "joined": len(sums), "online": sum(x["online"] for x in sums), "bots": sum(x["bot"] for x in sums),
         "stats": {
             "generated": len(gen), "passed": sum(x["passed"] for x in sums),

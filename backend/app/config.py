@@ -1,5 +1,6 @@
 """运行配置：从环境变量或 backend/.env 读取。"""
 import json
+import re
 import os
 from pathlib import Path
 
@@ -32,6 +33,17 @@ LLM_MOCK = os.getenv("LLM_MOCK", "") == "1" or not LLM_API_KEY
 
 REFERENCE = json.loads((DATA / "reference.json").read_text(encoding="utf-8"))
 ROSTER = json.loads((DATA / "roster.json").read_text(encoding="utf-8"))
+
+
+def norm_pc(pc: str) -> str:
+    """“30”“30号”“30号机”都统一成“30号机”；没有数字的原样返回"""
+    m = re.search(r"\d+", pc or "")
+    return f"{int(m.group()):02d}号机" if m else (pc or "").strip()
+
+
+def demo_pc() -> str:
+    """演示机位：老师上课/讲课时自己现场操作的那台机器，默认是花名册最后一个机位，可用 ZHIKE_DEMO_PC 指定"""
+    return norm_pc(os.getenv("ZHIKE_DEMO_PC", "")) or f"{max(len(ROSTER.get('students', [])), 1):02d}号机"
 
 # 教师端预警阈值（秒）
 STUCK_SECONDS = int(os.getenv("STUCK_SECONDS", "90"))     # 核对不一致超过此时长未订正

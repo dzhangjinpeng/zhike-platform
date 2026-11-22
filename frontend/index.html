@@ -1112,7 +1112,7 @@ const tAlertN=()=>T?T.alerts.length:0, tIntegN=()=>T?T.stats.integrity:0;
 setInterval(()=>pollT(false),3000);
 /* 学生端心跳：在线状态 + 接收老师提醒 */
 setInterval(async()=>{if(S.role!=="s"||!API.sid)return;
-  try{const r=await fetch("/api/inbox?sid="+API.sid);if(r.status===404){API.sid=null;toast("老师已清空本节课堂，页面将刷新，请重新开始");setTimeout(()=>location.reload(),3000);return}const j=await r.json();
+  try{const r=await fetch("/api/inbox?sid="+API.sid);if(r.status===404){API.sid=null;try{localStorage.removeItem(seenKey())}catch(e){}toast("老师已重置本机的实训记录，页面将刷新，请从第一步重新开始");setTimeout(()=>location.reload(),2500);return}const j=await r.json();
     j.notices.forEach(n=>{S.msgs.push({k:"sys",warn:true,text:"老师提醒（"+n.time+"）："+n.text});toast("老师提醒："+n.text)});
     if(j.notices.length&&S.view==="s-class"&&S.step===2)render()}catch(e){}},4000);
 
@@ -2346,7 +2346,7 @@ V["t-stu"]=()=>`<div class="page-shell">
       <button class="${S.stuTab==="sum"?"on":""}" data-stab="sum">本节课总结</button>
     </div>
     <span class="sp"></span>
-    ${S.stuTab==="live"||S.stuTab==="list"?`<button class="btn sm" id="demoClassBtn" title="让花名册其余同学以“模拟学生”身份走一遍真实流程，用于课前预演课堂流程">${ic("play",12)}模拟课堂</button><button class="btn sm" id="resetClassBtn" title="清空全部学生会话">清空课堂</button>`:""}
+    ${S.stuTab==="live"||S.stuTab==="list"?`<button class="btn sm" id="resetSeatBtn" title="只清空演示机位上的记录，其他学生不受影响；该机器上的学生端几秒内自动刷新、从第一步重新开始">${ic("play",12)}重置演示机位${T&&T.demo_pc?"（"+T.demo_pc+"）":""}</button><button class="btn sm" id="demoClassBtn" title="让花名册其余同学以“模拟学生”身份走一遍真实流程，用于课前预演课堂流程">${ic("play",12)}模拟课堂</button><button class="btn sm" id="resetClassBtn" title="清空全部学生会话">清空课堂</button>`:""}
     ${S.stuTab==="list"?`<button class="btn sm" id="rosterBtn" title="Excel/CSV 保留“姓名”列（可加“学号”列）；TXT 每行一个名字">${ic("up",12)}导入花名册</button>${S.roster&&S.roster.custom?`<button class="btn sm" id="rosterReset">恢复示例名单</button>`:""}<input type="file" id="rosterFile" accept=".xlsx,.xls,.csv,.txt" style="display:none">`:""}
     ${S.stuTab==="sum"?`<a class="btn pri" href="/api/teacher/report.xlsx" download>${ic("file",14)}导出全班成绩单 Excel</a>`:""}
     ${S.stuTab==="live"?`<button class="btn sm" id="pickLabMediaBtn">${ic("up",12)}导入机房监控图 / 视频</button>`:""}
@@ -2374,7 +2374,9 @@ function tReady(){return `<div class="card done-card"><p>正在连接课堂数�
 function botTag(x){return x&&x.bot?`<span class="tag" style="margin-left:4px;font-size:12px;padding:0 5px" title="模拟课堂生成的学生">模拟</span>`:""}
 function seatMap(warnPcs){
   const byName=Object.fromEntries(T.students.map(x=>[x.name,x]));
-  const seats=NAMES.map((n,i)=>{const x=byName[n]||{name:n,pc:String(i+1).padStart(2,"0")+"号机"};
+  const byPc=Object.fromEntries(T.students.filter(x=>x.sid&&x.pc).map(x=>[x.pc,x]));
+  const seats=NAMES.map((n,i)=>{const pc=String(i+1).padStart(2,"0")+"号机",demo=T.demo_pc===pc;
+    const x=byPc[pc]||(demo?null:byName[n])||{name:demo?"演示机位":n,pc};
     const warn=x.sid&&warnPcs.includes(x.pc);
     const c=!x.sid||!x.online?"off":warn?"bad":x.submitted?"done":"on";
     return `<div class="seat ${c}" ${x.sid?`data-tstu="${x.sid}"`:""} title="${esc(x.name)} · ${x.step_name||"未上线"}"><b>${esc((x.pc||"").replace("号机",""))}</b><span>${esc(x.name)}</span><i>${x.sid?(warn?"预警":x.step_name.replace(/^[①-⑤]\s*/,"")):"未上线"}</i></div>`}).join("");
@@ -3482,6 +3484,10 @@ function bind(){
   if($("#warnSave"))$("#warnSave").onclick=async()=>{try{const r=await fetch("/api/teacher/warn-config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({items:S.warnEdit||{}})});const j=await r.json();if(!r.ok)throw new Error(j.detail);S.warnEdit={};toast("阈值已保存，已按新阈值重新判定");pollT(true)}catch(e){toast("保存失败："+e.message)}};
   if($("#warnReset"))$("#warnReset").onclick=async()=>{await fetch("/api/teacher/warn-config",{method:"DELETE"});S.warnEdit={};toast("已恢复默认阈值");pollT(true)};
   if($("#cmpClear"))$("#cmpClear").onclick=()=>{S.cmp=[];render()};
+  if($("#resetSeatBtn"))$("#resetSeatBtn").onclick=async()=>{const pc=(T&&T.demo_pc)||"演示机位";
+    if(!confirm("重置 "+pc+"？\n只清空这台机器上的实训记录，其他学生不受影响。该机器上的学生端会在几秒内自动刷新、从第一步重新开始。"))return;
+    try{const r=await fetch("/api/teacher/demo-seat/reset",{method:"POST"});const j=await r.json();if(!r.ok)throw new Error(j.detail||"重置失败");
+      toast(j.removed?pc+" 已重置，学生端几秒内自动刷新":pc+" 上还没有学生记录，可以直接开始");pollT(true)}catch(e){toast(e.message)}};
   if($("#demoClassBtn"))$("#demoClassBtn").onclick=async()=>{const r=await fetch("/api/teacher/demo",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({seconds:90})});const j=await r.json();toast("模拟课堂已开始："+j.bots+" 名模拟学生约 "+j.seconds+" 秒内完成实训");pollT(true)};
   if($("#resetClassBtn"))$("#resetClassBtn").onclick=async()=>{if(!confirm("清空全部学生会话？（包括真实学生，不可恢复）"))return;await fetch("/api/teacher/reset",{method:"POST"});S.tSel=null;Object.keys(TD).forEach(k=>delete TD[k]);S.reminded={};toast("课堂已清空");pollT(true)};
   document.querySelectorAll("[data-kbtog]").forEach(b=>b.onclick=async()=>{const on=b.dataset.on!=="1";await fetch("/api/kb/"+b.dataset.kbtog+"/toggle",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({on})});S.kbData=undefined;toast(on?"已启用，学生提问时会检索":"已暂停，不再参与检索");render()});

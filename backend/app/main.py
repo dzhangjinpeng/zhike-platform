@@ -143,7 +143,7 @@ def new_session(body: JoinIn | None = None):
         for old in store.all_sessions():
             if old.name == name:   # 包括“模拟课堂”里同名的机器人
                 store.remove(old.id)
-    s = store.create(name=name, no=_roster_no(name), pc=body.pc.strip()[:10])
+    s = store.create(name=name, no=_roster_no(name), pc=config.norm_pc(body.pc.strip()[:10]))
     return {"sid": s.id, "mock": llm.is_mock(), "name": s.name, "no": s.no, "pc": s.pc, "resumed": False}
 
 
@@ -648,6 +648,13 @@ def teacher_reset():
     demo.stop()
     store.clear()
     return {"ok": True}
+
+
+@app.post("/api/teacher/demo-seat/reset")
+def demo_seat_reset():
+    """只清空演示机位上的记录，学生端几秒内自动刷新、从第一步重新开始"""
+    pc = config.demo_pc()
+    return {"ok": True, "pc": pc, "removed": store.remove_pc(pc)}
 
 
 @app.get("/api/versions/{vid}/export.xlsx")
