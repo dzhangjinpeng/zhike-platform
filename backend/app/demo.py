@@ -11,7 +11,7 @@ import random
 import threading
 import time
 
-from . import config, llm, quiz, store
+from . import config, evaluation, llm, quiz, store
 
 log = logging.getLogger("zhike.demo")
 _gen = 0          # 每次启动/停止 +1，旧机器人看到代数变化就退出
@@ -69,7 +69,7 @@ def _copy_peer(s, deadline: float) -> str | None:
 def _plan(i: int) -> dict:
     """按花名册序号给每个机器人一个固定剧本，保证每次演示效果一致。"""
     p = {"wrong_first": i % 3 == 0, "fix": True, "cheat": False, "ask": i == 10, "copy": False,
-         "stop": "post", "board_wrong": False, "peer": False}
+         "stop": "peer", "board_wrong": False, "peer": False}
     if i == 7:
         p.update(wrong_first=True, fix=False, stop="check")          # 核对不一致一直不订正
     elif i == 24:
@@ -101,6 +101,17 @@ def _answers(std, plan, rnd, s) -> dict:
     if plan["copy"] and s.ai_texts:
         ans["adv"] = s.ai_texts[-2] if len(s.ai_texts) >= 2 else s.ai_texts[-1]
     return ans
+
+
+_PEER = ["图表选型和课上讲的规范一致，趋势一眼能看出来", "合格率图截断了刻度，差异看得很清楚", "地图和旭日图信息很全，但颜色可以再区分一下",
+         "建议在交付率图上标出 96% 的标准线", "口径写得清楚，供应商排名用条形图很直观", "看点标注很有用，偏离度明细表可以按高低排序"]
+
+
+def _peer(s, rnd: random.Random) -> None:
+    """机器人完成同伴互评：给分配到的同学作品按 5 个维度打星，写一句评语。"""
+    for t in evaluation.tasks(s):
+        if not t["done"]:
+            evaluation.peer_submit(s, t["target"], [rnd.choice([3, 4, 4, 5, 5]) for _ in evaluation.PEER_DIMS], rnd.choice(_PEER))
 
 
 def _overall_text(a: dict, rnd: random.Random) -> str:
@@ -178,6 +189,7 @@ def _bot(i: int, name: str, gen: int, T: float, api: dict) -> None:
         steps.append(("overall", 0.08, lambda: api["overall"](s.id, _overall_text(s.standard.agg, rnd))))
         steps.append(("submit", 0.05, lambda: api["submit"](s.id)))
         steps.append(("post", 0.06, lambda: api["quiz"](s.id, "post", _quiz_answers("post", i, rnd))))
+        steps.append(("peer", 0.04, lambda: _peer(s, rnd)))
 
         for key, frac, fn in steps:
             if not wait(frac):

@@ -708,6 +708,15 @@ tbody tr.clickrow{cursor:pointer}
 .fs-b{flex:1;overflow:auto}
 .slide-box{border-radius:12px;padding:24px 26px;min-height:245px;background:var(--surface-2);border:1px solid var(--line);display:flex;flex-direction:column;gap:11px}
 
+.ev-row{display:grid;grid-template-columns:10px 1fr auto;gap:4px 8px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line-2);font-size:14px}
+.ev-row>i{width:8px;height:8px;border-radius:50%}.ev-row em{font-style:normal;color:var(--ink-3);font-size:12px;margin-left:6px}.ev-row b{font-variant-numeric:tabular-nums}
+.ev-com{grid-column:2/4;font-size:12.5px;color:var(--ink-2);line-height:1.6}
+.peer{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.peer-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.peer-r{display:flex;align-items:center;gap:2px;font-size:13px}.peer-r span{width:5.5em;color:var(--ink-2)}
+.star{all:unset;cursor:pointer;font-size:19px;line-height:1;color:#D6DCE6;padding:0 1px}.star.on{color:#F59E0B}
+.tev{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 10px}.tev-h{display:flex;justify-content:space-between;margin-bottom:6px;font-size:13.5px}
+.tev-r{display:grid;grid-template-columns:76px 1fr auto;gap:6px;align-items:start}.tev-r .inp{font-size:13px}.tev-r input.inp{height:34px;width:100%}
+textarea.inp{padding:6px 10px;width:100%;resize:vertical;font-family:inherit;line-height:1.5;box-sizing:border-box}
 .qa-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;align-items:center;padding:6px 14px 0}
 @media(max-width:700px){.qa-top{grid-template-columns:1fr}}
 .qa-radar{height:230px}.qa-dims{margin:0;padding:0 0 0 18px;font-size:13px;line-height:1.45}.qa-dims li{margin:5px 0}
@@ -2526,8 +2535,8 @@ function renderTSumBody(){
   </div>
   <div style="margin-top:14px">${aiRulesCard(false)}</div>
   <div class="card" style="margin-top:14px"><div class="card-h sep"><h3>全班成绩与评语</h3><span class="sp"></span><span class="hint">评语只陈述平台记录到的操作事实，可点学生姓名查看完整过程</span></div>
-   <div class="tbl-wrap" style="max-height:560px;overflow-y:auto"><table><thead><tr><th>排名</th><th>学生</th><th>机位</th><th class="r">综合</th><th>等级</th>${R.rules.map(r=>`<th class="r" style="white-space:nowrap" title="${esc(r.name)}">${r.short}<span class="hint" style="font-weight:400">/${r.pts}</span></th>`).join("")}<th class="r">诚信</th><th>评语</th></tr></thead><tbody>
-   ${R.rows.map((x,i)=>`<tr class="${x.sid?"clickrow":""}" ${x.sid?`data-tstu="${x.sid}"`:""} style="${x.sid?"":"opacity:.55"}"><td class="num">${x.total!=null?i+1:""}</td><td style="white-space:nowrap"><span class="name">${av(x.name)}${esc(x.name)}${botTag(x)}</span></td><td class="num hint" style="white-space:nowrap">${esc(x.pc||"—")}</td><td class="r num" style="font-weight:800">${cell(x.total)}</td><td><span class="tag" style="color:#fff;background:${LV[x.level]};border-color:transparent">${x.level}</span></td>${R.rules.map((_,k)=>`<td class="r num">${cell(x.pts?x.pts[k]:null)}</td>`).join("")}<td class="r num" style="${x.deduct?"color:var(--red-ink)":""}">${x.pts?(x.deduct?"−"+x.deduct:0):cell(null)}</td><td style="font-size:13.5px;min-width:260px">${esc(x.comment)}</td></tr>`).join("")}
+   <div class="tbl-wrap" style="max-height:560px;overflow-y:auto"><table><thead><tr><th>排名</th><th>学生</th><th>机位</th><th class="r">综合</th><th>等级</th><th class="r" title="教师 40% · AI 30% · 学生互评 15% · 企业导师 15%，未评维度不参与加权">四维总评</th>${R.rules.map(r=>`<th class="r" style="white-space:nowrap" title="${esc(r.name)}">${r.short}<span class="hint" style="font-weight:400">/${r.pts}</span></th>`).join("")}<th class="r">诚信</th><th>评语</th></tr></thead><tbody>
+   ${R.rows.map((x,i)=>`<tr class="${x.sid?"clickrow":""}" ${x.sid?`data-tstu="${x.sid}"`:""} style="${x.sid?"":"opacity:.55"}"><td class="num">${x.total!=null?i+1:""}</td><td style="white-space:nowrap"><span class="name">${av(x.name)}${esc(x.name)}${botTag(x)}</span></td><td class="num hint" style="white-space:nowrap">${esc(x.pc||"—")}</td><td class="r num" style="font-weight:800">${cell(x.total)}</td><td><span class="tag" style="color:#fff;background:${LV[x.level]};border-color:transparent">${x.level}</span></td><td class="r num" style="font-weight:700;color:#1A56D6">${x.eval&&x.eval.total!=null?x.eval.total+(x.eval.complete?"":`<span class="hint" style="font-weight:400">*</span>`):"—"}</td>${R.rules.map((_,k)=>`<td class="r num">${cell(x.pts?x.pts[k]:null)}</td>`).join("")}<td class="r num" style="${x.deduct?"color:var(--red-ink)":""}">${x.pts?(x.deduct?"−"+x.deduct:0):cell(null)}</td><td style="font-size:13.5px;min-width:260px">${esc(x.comment)}</td></tr>`).join("")}
    </tbody></table></div></div>
   ${boardTable(R)}
   ${overallTable(R)}`;
@@ -2686,6 +2695,7 @@ function renderTStuListBody(){
       <div class="d-row"><i style="background:${curSum.integ?"var(--sz)":"var(--mint)"}"></i><span>思政诚信</span><b style="${curSum.integ?"color:var(--sz)":""}">${curSum.integ?`触发拦截 ${curSum.integ} 次`:"良好"}</b></div>
      </div>
      ${d&&d.overall?`<div><div class="hint" style="margin-bottom:6px">整体分析结论初稿（已锁定）</div><div class="ov-mine" style="max-height:160px;overflow-y:auto;font-size:13.5px">${esc(d.overall.text)}</div></div>`:""}
+     ${d&&d.eval?tEvalBox(curSum.sid,d):""}
      <div><div class="hint" style="margin-bottom:6px">操作时间线（程序记录）</div><div class="clean-list" style="max-height:190px;overflow-y:auto">${d?d.events.slice().reverse().map(e=>`<div class="row"><i></i><span>${esc(e.text)}</span><time class="num">${e.time}</time></div>`).join(""):`<span class="hint">加载中…</span>`}</div></div>
      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" style="flex:1 1 100%;justify-content:center" data-remindstu="${curSum.sid}">发送辅导提醒</button>${curSum.last_vid?`<a class="btn" target="_blank" href="/api/versions/${curSum.last_vid}/dashboard.html">看大屏</a>`:""}<button class="btn" data-tchat="${curSum.sid}">看会话</button><button class="btn" data-cmpadd="${curSum.sid}">${(S.cmp||[]).includes(curSum.sid)?"已在对比":"加入对比"}</button></div>
     </div>`}
@@ -3259,8 +3269,52 @@ V["s-post"]=()=>{const Q=S.qz.post;
      :`<div style="display:flex;justify-content:space-between"><span class="hint">已作答</span><b class="num">${n} / ${qs.length}</b></div><div class="mb-track"><div class="mb-fill" style="width:${Math.round(n/qs.length*100)}%;background:var(--brand)"></div></div><button class="btn pri lg" id="postSubmit" style="justify-content:center" ${n<qs.length?"disabled":""}>提交课后测评</button>`}
     </div></div>
     <div class="card"><div class="card-h"><h3>个人知识点雷达：课前 vs 课后</h3></div><div class="card-b">${S.preScore!=null||R?`<div class="chart sm" data-chart="stuRadar"></div>`:`<div class="hint" style="padding:20px">完成课前测和课后测后生成</div>`}</div></div>
+    ${evalCard()}${peerCard()}
    </div>
   </div></div>`};
+
+/* ================= 四维评价：教师 · 学生互评 · 企业导师 · AI ================= */
+const EV_COLOR={teacher:"#1A6DFF",ai:"#7C3AED",peer:"#0EA5A0",mentor:"#D97706"};
+function loadEval(){if(S._evl||S.role!=="s")return;S._evl=true;
+  API.ensure().then(()=>API.get("/api/eval/"+API.sid)).then(j=>{S.ev=j;S.evAt=Date.now()}).catch(()=>{S.evAt=Date.now()}).finally(()=>{S._evl=false;if(S.view==="s-post"&&!busyInput())render()})}
+function evRows(e,teacher){return e.dims.map(d=>`<div class="ev-row"><i style="background:${EV_COLOR[d.key]}"></i><span>${d.name}<em>${d.weight}%</em></span><b>${d.done?d.score:`<span class="hint" style="font-weight:400">待评</span>`}</b>
+   ${d.done&&(d.comment||d.comments)?`<div class="ev-com">${d.key==="peer"?d.comments.map(c=>"“"+esc(c)+"”").join("<br>"):esc(d.comment)}${d.by?`<span class="hint"> —— ${esc(d.by)}</span>`:""}</div>`:""}
+   ${d.key==="peer"&&d.done?`<div class="ev-com hint">5 维平均星级：${e.peer_dims.map((n,i)=>n+" "+d.avg[i]).join(" · ")}</div>`:""}</div>`).join("")}
+function evalCard(){
+  if(!S.evAt||Date.now()-S.evAt>15000)loadEval();
+  const e=S.ev;if(!e)return `<div class="card"><div class="card-h"><h3>我的四维评价</h3></div><div class="card-b"><span class="hint">正在加载…</span></div></div>`;
+  return `<div class="card"><div class="card-h sep"><h3>我的四维评价</h3><span class="sp"></span><span class="card-score mint">${e.total!=null?e.total:"—"}<small>/ 100</small></span></div>
+   <div class="card-b" style="padding-top:10px"><div class="chart sm" data-chart="ev4"></div>${evRows(e)}
+   <div class="hint" style="margin-top:8px">${e.complete?"各维度都已评完。":"还有维度待评，总评暂按已评维度的权重折算。"}AI 评价在提交实训后生成，是平台按评价表 8 项自动折算的综合成绩；同学互评匿名显示。</div></div></div>`}
+CHARTS.ev4=()=>{const e=S.ev;if(!e)return {};
+  return {tooltip:{},radar:{radius:"62%",indicator:e.dims.map(d=>({name:d.name,max:100})),axisName:{color:"#475569",fontSize:11.5},splitArea:{areaStyle:{color:["#F8FAFF","#EEF4FF"]}}},
+   series:[{type:"radar",data:[{value:e.dims.map(d=>d.done?d.score:0),name:"四维评价",areaStyle:{color:"rgba(26,109,255,.2)"},lineStyle:{color:"#1A6DFF",width:2},itemStyle:{color:"#1A6DFF"},
+   label:{show:true,fontSize:11,color:"#1A56D6",formatter:x=>e.dims[x.dimensionIndex]&&e.dims[x.dimensionIndex].done?x.value:"待评"}}]}]}};
+function peerCard(){const e=S.ev;if(!e)return "";
+  if(!e.submitted)return `<div class="card"><div class="card-h"><h3>同伴互评</h3></div><div class="card-b"><span class="hint">提交本节课实训后开放：平台会分配 2 份同学的大屏，用图表质量量表的 5 个维度打星。</span></div></div>`;
+  S.pd=S.pd||{};
+  return `<div class="card"><div class="card-h sep"><h3 style="white-space:nowrap">同伴互评</h3><span class="hint" style="white-space:nowrap">匿名 · 5 维打星</span><span class="sp"></span><span class="hint">${e.tasks.filter(t=>t.done).length} / ${e.tasks.length} 份</span></div>
+   <div class="card-b" style="display:flex;flex-direction:column;gap:12px;padding-top:10px">
+   ${!e.tasks.length?`<span class="hint">暂时还没有其他同学提交，稍后再来看看。</span>`:e.tasks.map(t=>{const dr=S.pd[t.target]||(S.pd[t.target]={sc:[0,0,0,0,0],com:""});
+    return `<div class="peer"><div class="peer-h"><b>${t.label}</b>${t.done?`<span class="tag" style="color:#087A5A;background:#ECFAF4;border-color:transparent">已评</span>`:""}<span class="sp"></span><a class="btn sm" target="_blank" href="/api/versions/${t.vid}/dashboard.html">${ic("expand",12)}打开同学的大屏</a></div>
+     ${t.done?"":`${e.peer_dims.map((n,i)=>`<div class="peer-r"><span>${n}</span>${[1,2,3,4,5].map(k=>`<button class="star ${dr.sc[i]>=k?"on":""}" data-pstar="${t.target}|${i}|${k}" title="${k} 星">★</button>`).join("")}</div>`).join("")}
+     <textarea class="inp" data-pcom="${t.target}" rows="2" placeholder="至少 10 个字：好在哪、哪里可以改（例：合格率图建议标出 99.6% 预警线）">${esc(dr.com)}</textarea>
+     <div style="display:flex;justify-content:flex-end;margin-top:6px"><button class="btn sm pri" data-psub="${t.target}">提交这份互评</button></div>`}</div>`}).join("")}
+   </div></div>`}
+async function peerSubmit(t){const dr=S.pd[t];if(dr.sc.some(x=>!x))return toast("5 个维度都要打星");
+  try{const j=await API.post("/api/eval/peer",{target:t,scores:dr.sc,comment:dr.com});S.ev.tasks=j.tasks;toast("互评已提交，谢谢！");S.evAt=0;render()}catch(e){toast(e.message)}}
+function tEvalBox(sid,d){const e=d.eval,v=k=>(e.dims.find(x=>x.key===k)||{});
+  const box=(role,label)=>{const x=v(role);return `<div class="tev"><div class="tev-h"><b>${label}</b><span class="hint">${x.done?"已评 · 可修改":"未评"}</span></div>
+    <div class="tev-r"><input class="inp" type="number" min="0" max="100" step="1" id="tev_${role}" value="${x.done?x.score:""}" placeholder="0–100"><textarea class="inp" id="tevc_${role}" rows="2" placeholder="评语（学生可见）">${esc(x.comment||"")}</textarea>
+    <button class="btn sm pri" data-tevsave="${role}" data-sid="${sid}">保存</button></div></div>`};
+  return `<div><div class="hint" style="margin-bottom:6px">四维评价 · 总评 <b style="color:#1A56D6;font-size:15px">${e.total!=null?e.total:"—"}</b>${e.complete?"":"（未评维度不参与加权）"}</div>
+   <div class="d-stats">${evRows(e,true)}</div>
+   ${box("teacher","教师评价")}
+   ${d.has_mentor?box("mentor","企业导师评价"):`<div class="hint" style="margin-top:6px">企业导师评价：在「管理中心」填写合作企业导师后启用。</div>`}</div>`}
+async function tEvalSave(role,sid){const score=$("#tev_"+role).value,comment=$("#tevc_"+role).value;
+  try{const r=await fetch("/api/teacher/eval",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sid,role,score,comment})});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||"保存失败");TD[sid].eval=j;R_CACHE_CLEAR();toast("已保存，学生端可见");render()}catch(e){toast(e.message)}}
+function R_CACHE_CLEAR(){S._repNow=null}
 
 async function submitQuiz(kind){
   try{const r=await API.post("/api/quiz/"+kind+"/submit",{answers:S[kind+"Q"]});S.qz[kind].result=r;S[kind+"Done"]=true;S[kind+"Score"]=r.score;
@@ -3404,6 +3458,10 @@ function bind(){
   const RTXT0={peer:"管理建议要独立完成，用自己的分析和大屏上的数据来写。",behind:"你的进度比大部分同学慢一些，有卡住的地方可以举手。",wrongver:"多次核对不一致，先回到口径定义再重新生成。",board:"答题板错题较多，对照大屏和核对结果再检查一遍。",post:"课后测成绩偏低，请课后复习本讲知识点。",gain:"课后测没有进步，请对照解析复习错题。"};
   const RTXT={...RTXT0,integrity:"采购数据必须如实呈现，异常数据要分析原因，不能删改。",stuck:"平台核对有指标不一致，想一想比重的分子和分母分别是什么。",copy:"管理建议请用自己的话写，并引用大屏上的具体数据。",idle:"遇到困难可以举手，或在 AI 对话里说出你的思路。"};
   document.querySelectorAll("[data-remind]").forEach(b=>b.onclick=()=>{S.reminded[b.dataset.remind+b.dataset.rkind]=true;remindT([b.dataset.remind],(RTXT[b.dataset.rkind]||RTXT0[b.dataset.rkind])||"请检查当前步骤。");render()});
+  document.querySelectorAll("[data-pstar]").forEach(b=>b.onclick=()=>{const [t,i,k]=b.dataset.pstar.split("|");S.pd[t].sc[+i]=+k;render()});
+  document.querySelectorAll("[data-pcom]").forEach(a=>a.oninput=()=>{S.pd[a.dataset.pcom].com=a.value});
+  document.querySelectorAll("[data-psub]").forEach(b=>b.onclick=()=>peerSubmit(b.dataset.psub));
+  document.querySelectorAll("[data-tevsave]").forEach(b=>b.onclick=()=>tEvalSave(b.dataset.tevsave,b.dataset.sid));
   document.querySelectorAll("[data-remindstu]").forEach(b=>b.onclick=()=>remindT([b.dataset.remindstu],"请检查当前步骤，有问题可以举手。"));
   document.querySelectorAll("[data-tstu]").forEach(b=>b.onclick=()=>{S.tSel=b.dataset.tstu;S.stuTab="list";if(S.view==="t-stu")render();else location.hash="t-stu"});
   document.querySelectorAll("[data-tstusel]").forEach(b=>b.onclick=()=>{S.tSel=b.dataset.tstusel;loadTD(S.tSel);render()});

@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, chartqa, config, course, demo, free, kb, llm, mentor, notices, overall, promptcheck, quiz, report, resources, roster, store, teacher, warning
+from . import auth, chartqa, config, course, demo, evaluation, free, kb, llm, mentor, notices, overall, promptcheck, quiz, report, resources, roster, store, teacher, warning
 from .cleaning import CleanError, clean, load_sample, read_frames
 from .compute import INDICATORS, STANDARD_FORMULAS, check, code_text, compute
 from .dashboard import render
@@ -519,9 +519,56 @@ def teacher_overview():
     return teacher.overview()
 
 
+def _ai_row(sid: str) -> dict | None:
+    return next((r for r in report.class_report()["rows"] if r.get("sid") == sid), None)
+
+
+@app.get("/api/eval/{sid}")
+def eval_view(sid: str):
+    """学生看自己的四维评价和互评任务。"""
+    s = _session(sid)
+    return {**evaluation.view(s, _ai_row(sid)), "tasks": evaluation.tasks(s), "submitted": s.submitted}
+
+
+class PeerIn(BaseModel):
+    sid: str
+    target: str
+    scores: list
+    comment: str = ""
+
+
+@app.post("/api/eval/peer")
+def eval_peer(body: PeerIn):
+    s = _session(body.sid)
+    try:
+        evaluation.peer_submit(s, body.target, body.scores, body.comment)
+    except evaluation.EvalError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"tasks": evaluation.tasks(s)}
+
+
+class StaffEvalIn(BaseModel):
+    sid: str
+    role: str
+    score: float | str | None = None
+    comment: str = ""
+
+
+@app.post("/api/teacher/eval")
+def eval_staff(body: StaffEvalIn):
+    """教师 / 企业导师评分（教师口令保护）。"""
+    s = _session(body.sid)
+    try:
+        evaluation.staff_submit(s, body.role, body.score, body.comment)
+    except evaluation.EvalError as e:
+        raise HTTPException(400, str(e)) from e
+    return evaluation.view(s, _ai_row(body.sid))
+
+
 @app.get("/api/teacher/students/{sid}")
 def teacher_student(sid: str):
-    return teacher.detail(_session(sid))
+    s = _session(sid)
+    return {**teacher.detail(s), "eval": evaluation.view(s, _ai_row(sid)), "has_mentor": bool(mentor.get())}
 
 
 class RemindIn(BaseModel):

@@ -11,7 +11,7 @@ from datetime import datetime
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 
-from . import config, promptcheck, store, teacher
+from . import config, evaluation, promptcheck, store, teacher
 
 # (简称, 评价表任务清单原文, 分值, 计算方法)
 RULES = [
@@ -147,6 +147,7 @@ def class_report() -> dict:
         if x.get("sid"):
             x = {**x, "unstated": ratio_unstated(sess[x["sid"]]), "prompt": promptcheck.best(sess[x["sid"]].versions)}
         r["comment"] = _comment(x, errs_of.get(x.get("sid"), []))
+        r["eval"] = evaluation.view(sess[x["sid"]], r) if x.get("sid") else None
         rows.append(r)
     rows.sort(key=lambda r: (r["total"] is None, -(r["total"] or 0)))
     scored = [r["total"] for r in rows if r["total"] is not None]
@@ -166,6 +167,7 @@ def class_report() -> dict:
         "board_cols": [{"key": k, "name": n} for k, n in BOARD_COLS],
         "rules": [{"short": a, "name": n, "pts": p, "how": h} for a, n, p, h in RULES],
         "check_note": CHECK_NOTE, "deduct_note": DEDUCT,
+        "eval_weights": [{"key": k, "name": evaluation.NAMES[k], "weight": w} for k, w in evaluation.WEIGHTS.items()],
         "rows": rows,
     }
 
@@ -230,6 +232,27 @@ def report_xlsx() -> bytes:
         c.font, c.fill = Font(bold=True, color="FFFFFF"), fill
     for i, w in enumerate([12, 12, 70, 10, 22, 18, 12, 50], 1):
         s5.column_dimensions[get_column_letter(i)].width = w
+
+    s6 = wb.create_sheet("四维评价")
+    keys = list(evaluation.WEIGHTS)
+    s6.append(["姓名", "学号", "四维总评"] + [f"{evaluation.NAMES[k]}（{evaluation.WEIGHTS[k]}%）" for k in keys]
+              + ["教师评语", "企业导师评语", "同学评语"])
+    for x in r["rows"]:
+        e = x.get("eval")
+        if not e:
+            continue
+        d = {y["key"]: y for y in e["dims"]}
+        s6.append([x["name"] + ("（模拟）" if x["bot"] else ""), x["no"], e["total"]]
+                  + [d[k]["score"] if k in d and d[k]["done"] else ("未启用" if k not in d else "待评") for k in keys]
+                  + [(d.get("teacher") or {}).get("comment", ""), (d.get("mentor") or {}).get("comment", ""),
+                     "；".join((d.get("peer") or {}).get("comments", []))])
+    for c in s6[1]:
+        c.font, c.fill = Font(bold=True, color="FFFFFF"), fill
+    for i, w in enumerate([12, 12, 10, 14, 14, 14, 16, 40, 40, 60], 1):
+        s6.column_dimensions[get_column_letter(i)].width = w
+    s6.append([])
+    s6.append(["说明：AI 评价 = 平台按评价表 8 项折算的综合成绩；学生互评 = 同学用图表质量量表 5 维打星的平均 ÷ 5 × 100；"
+               "未评的维度不参与加权，按已有维度权重重新折算；没有填写企业导师时不启用企业导师评价。"])
 
     s3 = wb.create_sheet("计分规则")
     s3.append(["任务清单（4.1 采购分析任务评价表）", "分值", "平台计算方法"])
