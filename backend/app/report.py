@@ -16,7 +16,7 @@ from . import config, store, teacher
 # (简称, 评价表任务清单原文, 分值, 计算方法)
 RULES = [
     ("数据源", "选择数据源与数据连接", 10, "调用或上传 3 张数据表并完成清洗 10"),
-    ("采购金额", "原材料采购金额分析", 10, "大屏核对采购金额口径 2、营收占比口径 2；答题板首末年采购金额、营收占比 3 空各 2"),
+    ("采购金额", "原材料采购金额分析", 10, "大屏核对采购金额口径 2、营收占比口径 2（自己写明并一次写对得满分，订正后或始终未写明得八成）；答题板首末年采购金额、营收占比 3 空各 2"),
     ("偏离度", "重要原材料采购价格与市场价格偏离度分析", 15, "大屏核对价格偏离度口径 5；答题板“偏离度最高的原材料” 10"),
     ("供应商", "采购供应商分析", 10, "答题板第 1 大供应商 5、采购最集中省份 5"),
     ("合格率", "质量合格率分析", 15, "大屏核对合格率口径 5；答题板最低合格率原材料 5、合格率数值 5"),
@@ -44,7 +44,9 @@ def _comment(x: dict, errs: list[str]) -> str:
     if not x.get("sid"):
         return "本节课未登录实训平台"
     parts = []
-    if x["passed"] and x["first_ok"]:
+    if x.get("unstated") and x["passed"]:
+        parts.append("营收占比口径始终未写明（平台按标准口径计算）")
+    elif x["passed"] and x["first_ok"]:
         parts.append("口径一次写对")
     elif x["fixed"]:
         parts.append(f"{'、'.join(errs) or '口径错误'}，经核对后自行订正")
@@ -77,10 +79,26 @@ def _row_credit(s: store.Session, match) -> float:
     return 1.0 if ok(s.versions[0]) else 0.8 if ok(s.versions[-1]) else 0.0
 
 
+def _ratio_credit(s: store.Session) -> float:
+    """营收占比口径：只看学生自己写明口径的版本。首次写明即一致 1；后来订正一致 0.8；
+    始终没写明（全靠平台按标准口径算）而最终一致 0.8；最终仍不一致 0。"""
+    if not s.versions:
+        return 0.0
+    ok = lambda v: all(c["ok"] for c in v.checks if "比重" in c["name"])
+    own = [v for v in s.versions if v.own is None or "ratio" in v.own]
+    if not own:
+        return 0.8 if ok(s.versions[-1]) else 0.0
+    return 1.0 if ok(own[0]) else 0.8 if ok(s.versions[-1]) else 0.0
+
+
+def ratio_unstated(s: store.Session) -> bool:
+    return bool(s.versions) and all(v.own is not None and "ratio" not in v.own for v in s.versions)
+
+
 def _score(s: store.Session, x: dict) -> dict:
     b = (s.board or {}).get("ok", {})
     hit = lambda k, pts: pts if b.get(k) else 0
-    amt = 2 * _row_credit(s, lambda n: "采购金额" in n and "比重" not in n) + 2 * _row_credit(s, lambda n: "比重" in n)
+    amt = 2 * _row_credit(s, lambda n: "采购金额" in n and "比重" not in n) + 2 * _ratio_credit(s)
     pts = [
         10 if s.clean else 0,
         round(amt + hit("y22", 2) + hit("y24", 2) + hit("r24", 2), 1),
@@ -118,6 +136,8 @@ def class_report() -> dict:
         else:
             r.update({"total": None, "submitted": False})
         r["level"] = _level(r["total"])
+        if x.get("sid"):
+            x = {**x, "unstated": ratio_unstated(sess[x["sid"]])}
         r["comment"] = _comment(x, errs_of.get(x.get("sid"), []))
         rows.append(r)
     rows.sort(key=lambda r: (r["total"] is None, -(r["total"] or 0)))

@@ -2983,6 +2983,7 @@ function step3(){
       ${rows.map(r=>`<tr class="${r.ok?"":"badrow"}"><td>${r.name}</td><td class="r num">${fmtv(r)}</td><td class="r">${r.ok?`<span class="st-dot ok"><i></i>一致</span>`:`<span class="st-dot err"><i></i>不一致</span>`}</td></tr>`).join("")}
      </tbody></table></div>
      <div class="card-b" style="padding-top:12px">
+      ${v.check.unstated?`<div class="note" style="margin-bottom:8px;background:#FFF7ED;border-color:#FED7AA;color:#9A3412">${ic("ai",14)}<span>${esc(v.check.unstated)}</span></div>`:""}
       ${ok?`<div class="note ok">${ic("check",14)}<span>核心指标全部与计算层标准一致，可以进入仿真推演。</span></div>`
       :rows.filter(r=>!r.ok).map(r=>`<div class="note warn" style="margin-bottom:6px">${ic("shield",14)}<span><b>「${r.name}」核对不一致：</b>${r.reason||""}</span></div>`).join("")}
      </div>

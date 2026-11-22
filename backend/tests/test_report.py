@@ -59,3 +59,22 @@ def test_integrity_deduct_and_partial():
     assert me["pts"][2] == 5 and me["pts"][5] == 5          # 偏离度、交付率两空答错，只剩口径核对分
     assert me["deduct"] == 5 and me["total"] == sum(me["pts"]) - 5
     c.post("/api/teacher/reset")
+
+
+def test_ratio_unstated_gets_80_percent():
+    """学生始终没写营收占比口径：平台提醒补写，口径分只给八成；补写正确后恢复满分。"""
+    c.post("/api/teacher/reset")
+    name = config.ROSTER["students"][1]
+    sid = c.post("/api/session", json={"name": name, "pc": "02"}).json()["sid"]
+    c.post("/api/upload", data={"sid": sid, "use_sample": "true"})
+    j = c.post("/api/chat", json={"sid": sid, "text": "请生成采购分析大屏，采购金额用折线图"}).json()
+    assert "还没有写明" in j["reply"]
+    vid = j["version"]["id"]
+    assert "还没有写明" in c.get(f"/api/versions/{vid}/check").json()["unstated"]
+    me = next(x for x in c.get("/api/teacher/report").json()["rows"] if x["name"] == name)
+    assert me["pts"][1] == 2 + 2 * 0.8 and "始终未写明" in me["comment"]
+    # 补写了正确口径：首次写明即一致，恢复满分
+    j = c.post("/api/chat", json={"sid": sid, "text": "营收占比按「原材料采购金额 ÷ 营业收入总额 × 100%」计算，重新生成"}).json()
+    assert "还没有写明" not in j["reply"]
+    me = next(x for x in c.get("/api/teacher/report").json()["rows"] if x["name"] == name)
+    assert me["pts"][1] == 4 and "始终未写明" not in me["comment"]

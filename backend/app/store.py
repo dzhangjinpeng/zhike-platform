@@ -32,6 +32,7 @@ class Version:
     html: str
     time: str
     ts: float = field(default_factory=time.time)
+    own: list | None = None                 # 生成这一版时学生自己写明了哪些口径（None = 旧存档，视为写明）
 
     @property
     def ok(self) -> bool:

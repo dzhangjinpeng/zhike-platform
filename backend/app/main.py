@@ -272,7 +272,7 @@ def chat(body: ChatIn):
     no = len(s.versions) + 1
     v = store.Version(id=f"{s.id}-v{no}", no=no, formulas=student.formulas, charts=parsed["charts"],
                       reasons=parsed["chart_reasons"], metrics=student, checks=checks, html="",
-                      time=datetime.now().strftime("%H:%M"))
+                      time=datetime.now().strftime("%H:%M"), own=sorted(s.formulas))
     v.html = render(student, v.charts, v.reasons, f"v{no}", wrong)
     s.versions.append(v)
 
@@ -289,6 +289,9 @@ def chat(body: ChatIn):
                  "source": "学生写明" if k in s.formulas else "未说明，按标准口径",
                  "standard": student.formulas[k] == STANDARD_FORMULAS[k]} for k in INDICATORS]
     reply = llm.scrub_numbers(parsed["reply"], _allowed_numbers(student))
+    if "ratio" not in s.formulas:
+        reply += "\n\n" + RATIO_REMIND
+        parsed["notes"].append(RATIO_REMIND)
     risk = _program_risks(student)
     s.msgs.append({"k": "ai", "risk": risk, "calc": [[c["name"], c["value"], c.get("bad", False)] for c in calc],
                    "text": reply + f"\n\n（已生成 {s.clean.company}采购分析大屏_v{no}.html）"})
@@ -299,6 +302,9 @@ def chat(body: ChatIn):
             "risk": risk, "calc": calc, "formulas": formulas, "reply": reply,
             "charts": parsed["charts"], "reasons": parsed["chart_reasons"], "notes": parsed["notes"]}
 
+
+RATIO_REMIND = ("提醒：你还没有写明「采购金额占营业收入比重」的计算口径，平台暂按标准口径计算。"
+                "请在对话里写出你的公式（分子 ÷ 分母 × 100%），否则这一项的口径分只能得八成。")
 
 MISSING_DASH = """<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>大屏不存在</title><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0F2142;
@@ -327,6 +333,7 @@ def version_check(vid: str):
     if not any(e["kind"] == "check" and e.get("no") == v.no for e in s.events):
         s.log("check", f"查看 v{v.no} 平台核对结果", no=v.no)
     return {"checks": v.checks, "ok": all(c["ok"] for c in v.checks), "clean_log": s.clean.log,
+            "unstated": RATIO_REMIND if v.own is not None and "ratio" not in v.own else "",
             "code": code_text(v.formulas, v.checks, v.metrics.agg["detail_file"]), "formulas": v.formulas}
 
 
