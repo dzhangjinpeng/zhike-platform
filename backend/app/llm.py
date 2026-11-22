@@ -139,7 +139,14 @@ def parse_turn(text: str, history: list[str], refs: list[dict] | None = None) ->
         user += ("\n\n课程知识库检索到的参考资料（如果学生是提问，可以引用其中的原则、规范、法规要点，并说明出处；"
                  "不得据此给出数值答案）：\n" + "\n".join(f"- {r['title']}：{r['text']}" for r in refs))
     try:
-        return _normalize_turn(_chat_json(TURN_SYSTEM, user))
+        out = _normalize_turn(_chat_json(TURN_SYSTEM, user))
+        # 学生在本条消息里明写了占比的分子分母时，以学生原话为准（大模型偶尔会“好心”改成标准口径，
+        # 那样学生就失去了发现错误、自己订正的机会）
+        own = _mock_ratio(text)
+        if own and out["intent"] == "generate":
+            out["formulas"]["ratio"] = own
+            out["notes"] = [n for n in out["notes"] if "ratio" not in n and "采购金额" not in n and "营业收入" not in n]
+        return out
     except RuntimeError:
         out = _normalize_turn(_mock_turn(text))
         out["notes"].append("大模型暂时不可用，已切换为本地引擎解析。")
