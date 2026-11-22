@@ -28,9 +28,9 @@ QUESTION = {"time": "看变化趋势", "detail": "查逐项明细", "rank": "比
             "single": "看单一达成率", "tree": "按省份—供应商分层看", "geo": "看区域分布"}
 FIT = {"time": {"line": 1, "bar": .5}, "detail": {"table": 1, "bar": .5, "hbar": .5},
        "rank": {"hbar": 1, "bar": .5, "pie": .5}, "rate": {"bar": 1, "hbar": 1, "table": .5},
-       "single": {"liquid": 1, "bar": .5, "table": .5}, "tree": {"sunburst": 1, "bar": .5, "hbar": .5, "table": .5},
+       "single": {"liquid": 1, "gauge": 1, "bar": .5, "table": .5}, "tree": {"sunburst": 1, "bar": .5, "hbar": .5, "table": .5},
        "geo": {"map": 1, "bar": .5, "hbar": .5, "table": .5}}
-NAMES = {"line": "折线图", "bar": "柱状图", "hbar": "条形图", "pie": "饼图", "table": "表格", "liquid": "水球图",
+NAMES = {"line": "折线图", "bar": "柱状图", "hbar": "条形图", "pie": "饼图", "table": "表格", "liquid": "水球图", "gauge": "仪表盘",
          "sunburst": "旭日图", "map": "地图", "radar": "雷达图"}
 _CHECK = {"amount": lambda n: "采购金额" in n and "比重" not in n, "ratio": lambda n: "比重" in n,
           "dev": lambda n: "偏离" in n, "pass": lambda n: "合格率" in n, "ontime": lambda n: "交付" in n}
@@ -45,8 +45,8 @@ def _bind(t: str, kind: str, unit: str, n: int) -> tuple[float, str]:
         return 1, ""
     if t == "line":
         return (1, "") if kind == "time" else (0, "折线表示连续变化，类别之间没有先后顺序")
-    if t == "liquid":
-        return (1, "") if kind == "single" else (0, "水球图只能放一个数，多项数据被平均后看不到差异")
+    if t in ("liquid", "gauge"):
+        return (1, "") if kind == "single" else (0, f"{NAMES[t]}只能放一个数，多项数据被平均后看不到差异")
     if t == "sunburst":
         return (1, "") if kind == "tree" else (0, "旭日图需要层级数据，这张图没有层级")
     if t == "map":

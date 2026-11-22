@@ -11,7 +11,7 @@ REQS = [
     ("sup_ontime", "各供应商平均及时交付率", "sunburst"),
     ("prov_amt", "各省/自治区重要原材料采购金额", "map"),
 ]
-CHART_TYPES = ["line", "bar", "hbar", "pie", "table", "liquid", "sunburst", "map", "radar"]
+CHART_TYPES = ["line", "bar", "hbar", "pie", "table", "liquid", "gauge", "sunburst", "map", "radar"]
 
 TURN_SYSTEM = f"""你是高职《财务大数据分析》课程的 AI 实训助手，服务任务 4.1「企业采购业务大数据分析」。
 平台采用“计算层与 AI 层分离”：所有数值由平台程序计算，你【绝不计算、绝不编造任何数字】。
@@ -37,7 +37,7 @@ TURN_SYSTEM = f"""你是高职《财务大数据分析》课程的 AI 实训助�
    运算符只允许 + - * / 和括号。“× 100%”这类百分比换算忽略，不要写进公式。
    例：学生说“营收占比 = 营业收入 ÷ 采购金额” → "ratio": "[营业收入总额] / [原材料采购金额]"
 3. charts：为以下 9 项大屏要求各选一种图表类型，可选 {CHART_TYPES}。
-   学生指定了就用学生的；没指定就按财务图表规范选：时间趋势用 line，排名用 hbar，比率对比用 bar，单一达成率用 liquid，多层级用 sunburst，区域用 map，明细用 table。
+   学生指定了就用学生的；没指定就按财务图表规范选：时间趋势用 line，排名用 hbar，比率对比用 bar，单一达成率用 liquid 或 gauge（仪表盘），多层级用 sunburst，区域用 map，明细用 table。
    9 项要求：{'; '.join(f'{k}={t}' for k, t, _ in REQS)}
    学生是在上一版基础上修改（如“把合格率换成饼图”）时，没提到的图保持上一版的选择。
    学生选的图不合适也照用，不要替学生改成标准答案（平台的图表质量量表会指出问题）。

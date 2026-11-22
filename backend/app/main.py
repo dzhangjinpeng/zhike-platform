@@ -211,10 +211,14 @@ class ChatIn(BaseModel):
     text: str
 
 
-def _allowed_numbers(m) -> set[str]:
+def _allowed_numbers(m, said: list[str] | None = None) -> set[str]:
+    """AI 回复里允许出现的数字：计算层结果、业务预警线（99.6% 合格率、96% 交付率），以及学生自己写过的数字"""
     a = m.agg
     vals = list(a["buy"].values()) + list(a["ratio"].values()) + [a["dev_avg"], a["on_avg"], a["min_pass"]["value"]]
-    return {f"{v:.2f}" for v in vals} | {f"{v:,.2f}" for v in vals}
+    out = {f"{v:.2f}" for v in vals} | {f"{v:,.2f}" for v in vals} | {"99.6", "99.60", "96", "100"}
+    for t in said or []:
+        out |= set(re.findall(r"\d+(?:\.\d+)?", t))
+    return out
 
 
 def _program_risks(m) -> list[str]:
@@ -275,7 +279,7 @@ def chat(body: ChatIn):
         s.log("integrity", f"要求 AI 删改数据，已拦截（第 {len(s.integrity)} 次）")
         return {"type": "integrity", "reply": parsed["reply"], "notice": notice, "refs": cites}
     if parsed["intent"] == "question":
-        reply = llm.scrub_numbers(parsed["reply"], _allowed_numbers(s.standard))
+        reply = llm.scrub_numbers(parsed["reply"], _allowed_numbers(s.standard, s.history))
         if refs and llm.is_mock():
             reply += "\n\n可以先看看课程知识库里的这条：" + refs[0]["title"] + "——" + refs[0]["text"][:90] + ("…" if len(refs[0]["text"]) > 90 else "")
         cites = [{"title": r["title"], "kb": kb.COLLECTIONS[r["kb"]][0], "text": r["text"][:160]} for r in refs]
@@ -321,7 +325,7 @@ def chat(body: ChatIn):
                  "source": "学生写明" if k in s.formulas else
                  ("已写，按数据表字段的标准口径计算" if INDICATORS[k]["name"] in "".join(s.history) else "未说明，按标准口径"),
                  "standard": student.formulas[k] == STANDARD_FORMULAS[k]} for k in INDICATORS]
-    reply = llm.scrub_numbers(parsed["reply"], _allowed_numbers(student))
+    reply = llm.scrub_numbers(parsed["reply"], _allowed_numbers(student, s.history))
     if changed and llm.is_mock():
         reply = changed + reply.replace("各项图表按财务图表规范选型", "你没有指定的图表按财务图表规范选型")
     if "ratio" not in s.formulas:

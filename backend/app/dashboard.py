@@ -229,6 +229,12 @@ function opt(p){{
   if(t==="liquid"){{const v=p.single?V[0]:V.reduce((s,x)=>s+x,0)/V.length;return{{series:[{{type:"liquidFill",radius:"78%",data:[v/100,v/100-.03],
     color:[T.hi,C[1]],backgroundStyle:{{color:T.liquidBg}},outline:{{borderDistance:4,itemStyle:{{borderColor:T.hi,borderWidth:2}}}},
     label:{{formatter:v.toFixed(2)+"%",fontSize:26,color:T.ink,insideColor:"#fff"}}}}]}};}}
+  if(t==="gauge"){{const v=p.single?V[0]:V.reduce((s,x)=>s+x,0)/V.length,lo=Math.max(0,Math.floor(Math.min(v,95)));
+    return{{series:[{{type:"gauge",min:lo,max:100,radius:"88%",center:["50%","58%"],startAngle:200,endAngle:-20,splitNumber:5,
+    axisLine:{{lineStyle:{{width:12,color:[[.6,C[3]||"#F59E0B"],[1,T.hi]]}}}},progress:{{show:true,width:12,itemStyle:{{color:T.hi}}}},
+    pointer:{{width:4,itemStyle:{{color:T.hi}}}},axisTick:{{show:false}},splitLine:{{length:8,lineStyle:{{color:T.ink2}}}},
+    axisLabel:{{color:T.ink2,fontSize:10,formatter:x=>x.toFixed(0)}},title:{{show:false}},
+    detail:{{valueAnimation:false,formatter:v.toFixed(2)+"%",fontSize:22,color:T.ink,offsetCenter:[0,"38%"]}},data:[{{value:v}}]}}]}};}}
   if(t==="sunburst"){{const data=p.tree||L.map((n,i)=>({{name:n,value:V[i]}}));return{{tooltip:{{...TT,formatter:x=>x.name+(x.value?"："+fmt(x.value,"%"):"")}},
     color:C,series:[{{type:"sunburst",radius:["14%","90%"],data,label:{{color:"#fff",fontSize:10,rotate:"radial"}},itemStyle:{{borderColor:T.bg,borderWidth:1.5}},
     levels:[{{}},{{r0:"14%",r:"45%"}},{{r0:"45%",r:"90%",label:{{align:"right"}}}}]}}]}};}}
