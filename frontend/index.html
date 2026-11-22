@@ -959,6 +959,7 @@ table th{color:var(--ink-2)}
 /* 顶部导航放不下时（由脚本测量）折叠成菜单 */
 body.nav-compact .nav-tog{display:grid;flex-shrink:0}
 body.nav-compact .nav-cur{display:block;font-size:15.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+@media (max-width:560px){body.nav-compact .nav-cur{display:none}}
 body.nav-compact .topbar-in{gap:12px;position:relative}
 body.nav-compact .topnav{display:none;position:absolute;top:60px;left:12px;width:min(300px,calc(100vw - 24px));flex-direction:column;align-items:stretch;gap:2px; padding:8px;border-radius:14px;background:var(--surface);border:1px solid var(--line);box-shadow:0 18px 44px -12px rgba(20,62,145,.32);z-index:40;max-height:calc(100vh - 80px);overflow-y:auto}
 body.nav-compact.nav-open .topnav{display:flex}
@@ -2515,7 +2516,8 @@ function renderTSumBody(){
    <div class="tbl-wrap" style="max-height:560px;overflow-y:auto"><table><thead><tr><th>排名</th><th>学生</th><th>机位</th><th class="r">综合</th><th>等级</th>${R.rules.map(r=>`<th class="r" style="white-space:nowrap" title="${esc(r.name)}">${r.short}<span class="hint" style="font-weight:400">/${r.pts}</span></th>`).join("")}<th class="r">诚信</th><th>评语</th></tr></thead><tbody>
    ${R.rows.map((x,i)=>`<tr class="${x.sid?"clickrow":""}" ${x.sid?`data-tstu="${x.sid}"`:""} style="${x.sid?"":"opacity:.55"}"><td class="num">${x.total!=null?i+1:""}</td><td style="white-space:nowrap"><span class="name">${av(x.name)}${esc(x.name)}${botTag(x)}</span></td><td class="num hint" style="white-space:nowrap">${esc(x.pc||"—")}</td><td class="r num" style="font-weight:800">${cell(x.total)}</td><td><span class="tag" style="color:#fff;background:${LV[x.level]};border-color:transparent">${x.level}</span></td>${R.rules.map((_,k)=>`<td class="r num">${cell(x.pts?x.pts[k]:null)}</td>`).join("")}<td class="r num" style="${x.deduct?"color:var(--red-ink)":""}">${x.pts?(x.deduct?"−"+x.deduct:0):cell(null)}</td><td style="font-size:13.5px;min-width:260px">${esc(x.comment)}</td></tr>`).join("")}
    </tbody></table></div></div>
-  ${boardTable(R)}`;
+  ${boardTable(R)}
+  ${overallTable(R)}`;
 }
 function boardTable(R){
   const done=R.rows.filter(x=>x.answers),cols=R.board_cols||[];
@@ -2524,6 +2526,18 @@ function boardTable(R){
    ${done.map(x=>`<tr class="clickrow" data-tstu="${x.sid}"><td style="white-space:nowrap"><span class="name">${av(x.name)}${esc(x.name)}${botTag(x)}</span></td>${cols.map(c=>{const v=x.answers[c.key],bad=x.ok&&x.ok[c.key]===false;
       return `<td style="${c.key==="adv"?"min-width:280px;font-size:13.5px":"white-space:nowrap"};${bad?"color:var(--red-ink);font-weight:600":""}">${v?esc(v):`<span class="hint">—</span>`}</td>`}).join("")}<td class="r num">${x.board??"—"}/11</td></tr>`).join("")}
    </tbody></table></div>`:`<div class="card-b" style="padding-top:14px"><div class="note">${ic("monitor",15)}<span>还没有学生提交答题板。学生在第 5 步点「AI 追问批改」后，这里会显示每个人填写的内容。</span></div></div>`}
+  </div>`;
+}
+
+function overallTable(R){
+  const done=R.rows.filter(x=>x.overall);
+  return `<div class="card" style="margin-top:14px"><div class="card-h sep"><h3>全班整体分析结论</h3>${kdTag("难点")}<span class="sp"></span><span class="hint">${done.length} 人已提交 · 初稿提交后锁定 · 导出的 Excel 里有「整体分析结论」一页</span></div>
+   ${done.length?`<div class="tbl-wrap" style="max-height:560px;overflow:auto"><table><thead><tr><th>学生</th><th class="r" style="white-space:nowrap">维度</th><th style="white-space:nowrap">漏写 / 没引数据</th><th>初稿</th></tr></thead><tbody>
+   ${done.map(x=>{const o=x.overall,gap=[...o.missed.map(n=>`<span class="ov-dim no">${esc(n)}</span>`),...o.nodata.map(n=>`<span class="ov-dim half">${esc(n)}</span>`)];
+     return `<tr class="clickrow" data-tstu="${x.sid}"><td style="white-space:nowrap"><span class="name">${av(x.name)}${esc(x.name)}${botTag(x)}</span></td><td class="r num" style="white-space:nowrap">${o.score}/6</td>
+      <td><div style="display:flex;flex-wrap:wrap;gap:4px;min-width:150px">${gap.join("")||'<span class="ov-dim ok">完整</span>'}${o.sim>=60?`<span class="ov-dim no">与 AI 相似 ${o.sim}%</span>`:""}</div></td>
+      <td style="min-width:320px;font-size:13.5px;line-height:1.6">${esc(o.text)}</td></tr>`}).join("")}
+   </tbody></table></div>`:`<div class="card-b" style="padding-top:14px"><div class="note">${ic("monitor",15)}<span>还没有学生提交整体分析结论。学生答题板全对后写初稿，这里会显示每个人的初稿和漏写的维度。</span></div></div>`}
   </div>`;
 }
 
@@ -2653,9 +2667,12 @@ function renderTStuListBody(){
       <div class="d-row"><i style="background:${curSum.versions&&!curSum.passed?"var(--red)":"var(--mint)"}"></i><span>核对校验</span><b>${!curSum.versions?"—":curSum.mis?(curSum.passed?"出错后已订正":"未订正"):"一次通过"}</b></div>
       ${d&&d.errors.length?`<div class="d-row"><i style="background:var(--red)"></i><span>出过的错</span><b style="font-weight:500">${d.errors.join("、")}</b></div>`:""}
       <div class="d-row"><i style="background:${curSum.board_all?"var(--mint)":"var(--amber,#D97706)"}"></i><span>答题板</span><b class="num">${curSum.board==null?"未作答":curSum.board+"/11"}</b></div>
+      ${(()=>{const o=d&&d.overall;if(!d)return "";const miss=o?o.cov.filter(c=>!c.hit).map(c=>c.name):[];
+        return `<div class="d-row"><i style="background:${!o?"var(--line)":o.score>=5?"var(--mint)":"var(--amber,#D97706)"}"></i><span>整体结论</span><b>${!o?"未写":o.score+"/6 维度"+(miss.length?` · 漏写${esc(miss.join("、"))}`:"")}</b></div>`})()}
       <div class="d-row"><i style="background:${curSum.copy?"var(--red)":"var(--mint)"}"></i><span>建议原创度</span><b>${curSum.board==null?"—":curSum.copy?"与 AI 回复相似 "+curSum.copy+"%":"正常"}</b></div>
       <div class="d-row"><i style="background:${curSum.integ?"var(--sz)":"var(--mint)"}"></i><span>思政诚信</span><b style="${curSum.integ?"color:var(--sz)":""}">${curSum.integ?`触发拦截 ${curSum.integ} 次`:"良好"}</b></div>
      </div>
+     ${d&&d.overall?`<div><div class="hint" style="margin-bottom:6px">整体分析结论初稿（已锁定）</div><div class="ov-mine" style="max-height:160px;overflow-y:auto;font-size:13.5px">${esc(d.overall.text)}</div></div>`:""}
      <div><div class="hint" style="margin-bottom:6px">操作时间线（程序记录）</div><div class="clean-list" style="max-height:190px;overflow-y:auto">${d?d.events.slice().reverse().map(e=>`<div class="row"><i></i><span>${esc(e.text)}</span><time class="num">${e.time}</time></div>`).join(""):`<span class="hint">加载中…</span>`}</div></div>
      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" style="flex:1 1 100%;justify-content:center" data-remindstu="${curSum.sid}">发送辅导提醒</button>${curSum.last_vid?`<a class="btn" target="_blank" href="/api/versions/${curSum.last_vid}/dashboard.html">看大屏</a>`:""}<button class="btn" data-tchat="${curSum.sid}">看会话</button><button class="btn" data-cmpadd="${curSum.sid}">${(S.cmp||[]).includes(curSum.sid)?"已在对比":"加入对比"}</button></div>
     </div>`}
