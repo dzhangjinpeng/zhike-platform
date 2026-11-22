@@ -717,6 +717,7 @@ tbody tr.clickrow{cursor:pointer}
 .tev{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 10px}.tev-h{display:flex;justify-content:space-between;margin-bottom:6px;font-size:13.5px}
 .tev-r{display:grid;grid-template-columns:76px 1fr auto;gap:6px;align-items:start}.tev-r .inp{font-size:13px}.tev-r input.inp{height:34px;width:100%}
 textarea.inp{padding:6px 10px;width:100%;resize:vertical;font-family:inherit;line-height:1.5;box-sizing:border-box}
+.av.tpic{background:url(img/teacher.jpg) center/cover no-repeat!important;color:transparent!important}
 .qa-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;align-items:center;padding:6px 14px 0}
 @media(max-width:700px){.qa-top{grid-template-columns:1fr}}
 .qa-radar{height:230px}.qa-dims{margin:0;padding:0 0 0 18px;font-size:13px;line-height:1.45}.qa-dims li{margin:5px 0}
@@ -1699,7 +1700,7 @@ function renderTopNav(){
   {const seg=document.querySelector('.seg[aria-label="切换端"]');if(seg)seg.hidden=!demoOK();}
   const myName=ME&&ME.name||"我";
   $("#meName").textContent=S.role==="s"?myName:"会计老师";
-  $("#meAv").textContent=S.role==="s"?myName[0]:"师";
+  {const a=$("#meAv"),t=S.role!=="s";a.textContent=t?"":myName[0];a.classList.toggle("tpic",t);a.title=t?"会计老师":""}
   document.querySelector(".me").title=S.role==="s"?"点击切换学生":"";document.querySelector(".me").style.cursor=S.role==="s"?"pointer":"";
   const R=S.roster,tc=$("#topClass"),showC=S.role==="t"&&!tLocked()&&R&&R.classes;
   $("#topClassWrap").hidden=!showC;
@@ -1840,7 +1841,7 @@ function portalView(isStu){
     <div class="prof-wrap">
       <div class="card prof-card">
         <div style="display:flex;align-items:center;gap:11px">
-          <span class="av" style="width:40px;height:40px;font-size:17px;background:linear-gradient(135deg,#1A6DFF,#0EA5E9);color:#fff">${isStu?esc(((ME&&ME.name)||"学")[0]):"师"}</span>
+          <span class="av ${isStu?"":"tpic"}" style="width:40px;height:40px;font-size:17px;background:linear-gradient(135deg,#1A6DFF,#0EA5E9);color:#fff">${isStu?esc(((ME&&ME.name)||"学")[0]):""}</span>
           <div><b style="font-size:16.5px">${isStu?esc((ME&&ME.name)||"未签到"):"会计老师"}</b><div class="hint">${isStu?esc(((T&&T.class)||(S.roster&&S.roster.class)||"301班")+((ME&&ME.pc)?" · "+ME.pc:"")):"财务大数据教研组"}</div></div>
         </div>
         <div class="prof-nums">
