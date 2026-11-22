@@ -33,6 +33,7 @@ class Version:
     time: str
     ts: float = field(default_factory=time.time)
     own: list | None = None                 # 生成这一版时学生自己写明了哪些口径（None = 旧存档，视为写明）
+    prompt: dict | None = None              # 生成这一版的提示词规范检查（promptcheck.check 的结果）
 
     @property
     def ok(self) -> bool:

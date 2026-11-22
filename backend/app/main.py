@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, config, course, demo, free, kb, llm, mentor, notices, overall, quiz, report, resources, roster, store, teacher, warning
+from . import auth, config, course, demo, free, kb, llm, mentor, notices, overall, promptcheck, quiz, report, resources, roster, store, teacher, warning
 from .cleaning import CleanError, clean, load_sample, read_frames
 from .compute import INDICATORS, STANDARD_FORMULAS, check, code_text, compute
 from .dashboard import render
@@ -272,7 +272,8 @@ def chat(body: ChatIn):
     no = len(s.versions) + 1
     v = store.Version(id=f"{s.id}-v{no}", no=no, formulas=student.formulas, charts=parsed["charts"],
                       reasons=parsed["chart_reasons"], metrics=student, checks=checks, html="",
-                      time=datetime.now().strftime("%H:%M"), own=sorted(s.formulas))
+                      time=datetime.now().strftime("%H:%M"), own=sorted(s.formulas),
+                      prompt=promptcheck.check(text, s.formulas))
     v.html = render(student, v.charts, v.reasons, f"v{no}", wrong)
     s.versions.append(v)
 
@@ -293,13 +294,13 @@ def chat(body: ChatIn):
         reply += "\n\n" + RATIO_REMIND
         parsed["notes"].append(RATIO_REMIND)
     risk = _program_risks(student)
-    s.msgs.append({"k": "ai", "risk": risk, "calc": [[c["name"], c["value"], c.get("bad", False)] for c in calc],
+    s.msgs.append({"k": "ai", "risk": risk, "pcheck": v.prompt, "calc": [[c["name"], c["value"], c.get("bad", False)] for c in calc],
                    "text": reply + f"\n\n（已生成 {s.clean.company}采购分析大屏_v{no}.html）"})
     s.ai_texts.append(reply)
     s.log("version", f"生成大屏 v{no}，核对{'不一致' if wrong else '全部一致'}", no=no, ok=not wrong)
     return {"type": "version", "version": {"id": v.id, "no": no, "file": f"{s.clean.company}采购分析大屏_v{no}.html", "time": v.time,
                                            "wrong": bool(wrong)},
-            "risk": risk, "calc": calc, "formulas": formulas, "reply": reply,
+            "risk": risk, "calc": calc, "formulas": formulas, "reply": reply, "pcheck": v.prompt,
             "charts": parsed["charts"], "reasons": parsed["chart_reasons"], "notes": parsed["notes"]}
 
 

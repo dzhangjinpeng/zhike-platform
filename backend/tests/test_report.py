@@ -20,13 +20,19 @@ OVERALL_FULL = ("2024 年采购金额占营业收入比重为 37.97%，采购是
                 "建议加严抽检并开发外省备选供应商。")
 
 
+FULL_PROMPT = ("请基于已清洗的 3 张采购数据表重新生成采购分析大屏。营收占比 = 原材料采购金额 ÷ 营业收入总额 × 100%；"
+               "价格偏离度 = (采购单价 − 市场价格) ÷ 市场价格 × 100%；质量合格率 = 合格数量 ÷ 采购数量 × 100%；"
+               "及时交付率 = 按时交付数量 ÷ 采购数量 × 100%。趋势用折线图、排名用条形图。"
+               "所有数值以平台计算结果为准，不得编造或删改数据。请标注单位并说明每张图的选图理由。")
+
+
 def test_class_report_and_export():
     c.post("/api/teacher/reset")
     name = config.ROSTER["students"][0]
     sid = c.post("/api/session", json={"name": name, "pc": "01"}).json()["sid"]
     c.post("/api/upload", data={"sid": sid, "use_sample": "true"})
     c.post("/api/chat", json={"sid": sid, "text": "营收占比按「营业收入 ÷ 采购金额 × 100%」计算，生成大屏"})
-    c.post("/api/chat", json={"sid": sid, "text": "改为「原材料采购金额 ÷ 营业收入总额 × 100%」重新生成"})
+    c.post("/api/chat", json={"sid": sid, "text": FULL_PROMPT})
     c.post("/api/board/grade", json={"sid": sid, "answers": GOOD})
     c.post("/api/overall", json={"sid": sid, "text": OVERALL_FULL})
 

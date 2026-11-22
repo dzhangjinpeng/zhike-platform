@@ -11,7 +11,7 @@ from datetime import datetime
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 
-from . import config, store, teacher
+from . import config, promptcheck, store, teacher
 
 # (简称, 评价表任务清单原文, 分值, 计算方法)
 RULES = [
@@ -21,7 +21,7 @@ RULES = [
     ("供应商", "采购供应商分析", 10, "答题板第 1 大供应商 5、采购最集中省份 5"),
     ("合格率", "质量合格率分析", 15, "大屏核对合格率口径 5；答题板最低合格率原材料 5、合格率数值 5"),
     ("交付率", "原材料及时交付率分析", 15, "大屏核对及时交付率口径 5；答题板平均及时交付率 10"),
-    ("大屏", "采购主题分析可视化综合大屏呈现", 15, "生成大屏 5；最终版大屏核对全部通过 5；答题板趋势图表选型 5"),
+    ("大屏", "采购主题分析可视化综合大屏呈现", 15, "提示词规范 5（任务与数据来源、指标口径、图表要求、数据约束、输出与核对要求 5 个要素各 1，取各版大屏中最高的一次）；最终版大屏核对全部通过 5；答题板趋势图表选型 5"),
     ("主题分析", "康佳医疗采购主题分析", 10, "整体分析结论覆盖规模、价格、质量、交付、集中度、建议 6 个维度各 1（有数据支撑才得满分）；答题板第 5 题管理建议 4；与 AI 回复高度相似扣 5"),
 ]
 CHECK_NOTE = "口径核对分：首个大屏即一致得满分，写错后自行订正得 80%，最终仍不一致不得分"
@@ -54,6 +54,8 @@ def _comment(x: dict, errs: list[str]) -> str:
         parts.append(f"{'、'.join(errs) or '口径错误'}，尚未订正")
     else:
         parts.append(f"停在「{x['step_name']}」，未生成大屏")
+    if x.get("prompt") is not None and x["versions"]:
+        parts.append(f"提示词规范 {x['prompt']}/5")
     if x["board"] is not None:
         parts.append(f"答题板 {x['board']}/11")
     elif x["versions"]:
@@ -95,6 +97,12 @@ def ratio_unstated(s: store.Session) -> bool:
     return bool(s.versions) and all(v.own is not None and "ratio" not in v.own for v in s.versions)
 
 
+def _prompt_pts(s: store.Session) -> int:
+    """提示词规范分：各版大屏提示词 5 要素检查的最高分；旧存档没有记录、但生成过大屏的按满分。"""
+    b = promptcheck.best(s.versions)
+    return 5 if b is None else b
+
+
 def _score(s: store.Session, x: dict) -> dict:
     b = (s.board or {}).get("ok", {})
     hit = lambda k, pts: pts if b.get(k) else 0
@@ -106,7 +114,7 @@ def _score(s: store.Session, x: dict) -> dict:
         hit("topSup", 5) + hit("topProv", 5),
         round(5 * _row_credit(s, lambda n: "合格率" in n) + hit("minMat", 5) + hit("minPass", 5), 1),
         round(5 * _row_credit(s, lambda n: "交付率" in n) + hit("onAvg", 10), 1),
-        (5 if s.versions else 0) + (5 if s.versions and s.versions[-1].ok else 0) + hit("sel", 5),
+        _prompt_pts(s) + (5 if s.versions and s.versions[-1].ok else 0) + hit("sel", 5),
         max(0, (s.overall or {}).get("score", 0) + hit("adv", 4) - (5 if x["copy"] or (s.overall or {}).get("sim", 0) >= config.COPY_THRESHOLD else 0)),
     ]
     deduct = 5 * x["integ"]
@@ -137,7 +145,7 @@ def class_report() -> dict:
             r.update({"total": None, "submitted": False})
         r["level"] = _level(r["total"])
         if x.get("sid"):
-            x = {**x, "unstated": ratio_unstated(sess[x["sid"]])}
+            x = {**x, "unstated": ratio_unstated(sess[x["sid"]]), "prompt": promptcheck.best(sess[x["sid"]].versions)}
         r["comment"] = _comment(x, errs_of.get(x.get("sid"), []))
         rows.append(r)
     rows.sort(key=lambda r: (r["total"] is None, -(r["total"] or 0)))

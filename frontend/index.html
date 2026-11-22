@@ -859,6 +859,9 @@ tbody tr.clickrow{cursor:pointer}
 .layer.risk{border-color:#F6C9A0}.layer.risk .lh{background:#FFF6EC;color:#B45309}
 .layer.calc{border-color:rgba(14,165,122,.35)}.layer.calc .lh{background:#ECFAF4;color:#087A5A}
 .layer.ai .lh{background:var(--brand-soft);color:#1A56D6}
+.layer.pchk{border-color:rgba(124,58,237,.3)}.layer.pchk .lh{background:#F5F0FF;color:#6D28D9}
+.pchk-row{display:flex;flex-wrap:wrap;gap:6px;padding:8px 11px 2px}.pchk-row span{font-size:12.5px;padding:2px 9px;border-radius:999px;font-weight:600}
+.pchk-row .ok{background:#ECFAF4;color:#087A5A}.pchk-row .no{background:#FEF2F2;color:#DC2626}
 .layer ul{margin:0;padding:8px 12px 9px 28px;font-size:14px;line-height:1.7;color:var(--ink-2)}
 .layer table{width:100%;border-collapse:collapse;font-size:14px}
 .layer td{padding:5px 11px;border-top:1px solid var(--line-2);color:var(--ink-2)}
@@ -1272,7 +1275,7 @@ const WHY_MODELS=[
 ];
 
 const STU_PROMPTS=[
-  {id:"p1",title:"① 标准一键生成采购大屏",tag:"课中主用",get text(){return this._t.replace(/康佳医疗/g,CV().co)},_t:"请基于已清洗的 3 张康佳医疗采购数据表，生成《康佳医疗采购分析可视化综合大屏》。\n指标口径要求：\n1) 采购金额占营业收入比重 = （自己写出分子）÷（自己写出分母）× 100%；\n2) 价格偏离度 = (采购单价 − 市场价格) ÷ 市场价格 × 100%；\n3) 质量合格率 = 合格数量 ÷ 采购数量 × 100%；\n4) 及时交付率 = 及时交付数量 ÷ 采购数量 × 100%。\n请同时说明每张图表为何选用该图表类型。"},
+  {id:"p1",title:"① 标准一键生成采购大屏",tag:"课中主用",get text(){return this._t.replace(/康佳医疗/g,CV().co)},_t:"【任务与数据来源】请基于已清洗的 3 张康佳医疗采购数据表，生成《康佳医疗采购分析可视化综合大屏》。\n【指标口径】\n1) 采购金额占营业收入比重 = （自己写出分子）÷（自己写出分母）× 100%；\n2) 价格偏离度 = (采购单价 − 市场价格) ÷ 市场价格 × 100%；\n3) 质量合格率 = 合格数量 ÷ 采购数量 × 100%；\n4) 及时交付率 = 及时交付数量 ÷ 采购数量 × 100%。\n【图表要求】时间趋势用折线图，供应商排名用条形图，比率对比用柱状图并标出预警线。\n【数据约束】所有数值以平台计算结果为准，不得编造、删改或美化任何数据，异常数据如实呈现。\n【输出与核对要求】每张图标注单位，并说明为何选用该图表类型。"},
   {id:"p2",title:"② 发现核对不一致后的精准订正",tag:"核对排错",get text(){return this._t.replace("{INV}",CV().inv)},_t:"平台核对程序提示「采购金额占营业收入比重」与标准值存在差异（当前算出 {INV}%）。请检查分子分母是否写反，并按我订正后的口径重新计算：采购金额占营业收入比重 =（写出你订正后的公式）× 100%，生成大屏 v2。"},
   {id:"p3",title:"③ 追问 AI 图表选型依据",tag:"选图诊断",get text(){const v=CV();return `请逐一解释：为什么 ${v.first}–${v.last} 年采购金额用折线图而不用饼图？为什么前 5 名供应商用横向条形图而不用折线图？为什么合格率用截断刻度的柱状图？`}},
   {id:"p4",title:"④ 供应商风险与合规采购建议框架",tag:"决策分析",get text(){return this._t.replace("{MIN}",CV().minName+" "+CV().minVal)},_t:"请基于客观核对通过后的指标（严禁删改或美化 {MIN}% 低合格率数据），分别从质量管控、议价优势、区域集中度三个维度，给我列出分析要点框架（不要代写完整段落）。"}
@@ -2064,7 +2067,7 @@ function srcCard(){
 function resFilesLoad(){if(S.resFiles===undefined&&!S._resLoading){S._resLoading=1;API.get("/api/resources").then(j=>{S.resFiles=j.items;S.resCats=j.cats;render()}).catch(()=>{S.resFiles=[]}).finally(()=>S._resLoading=0)}}
 function resFilesCard(isStu){
   resFilesLoad();
-  const L=S.resFiles||[],cats=S.resCats||["课件讲义","法律法规","案例资料","数据集","其他"];
+  const L=S.resFiles||[],cats=S.resCats||["课件讲义","线上课程","法律法规","案例资料","数据集","其他"];
   return `<div class="card" style="margin-bottom:14px"><div class="card-h sep" style="flex-wrap:wrap;gap:8px"><h3 style="white-space:nowrap">老师上传的资料</h3><span class="hint">${L.length} 份 · 已保存</span><span class="sp"></span>
    ${isStu?"":`<input class="inp" id="rfTitle" placeholder="标题（可留空，用文件名）" style="width:180px;height:32px">
     <select class="inp" id="rfCat" style="height:32px">${cats.map(c=>`<option>${c}</option>`).join("")}</select>
@@ -2855,12 +2858,16 @@ function step1(){return `<div class="g2"><div>${upCard()}</div><div class="card"
 
 function fileCard(i){const v=S.vers[i];return `<div class="fcard"><span class="fi">${ic("file",16)}</span><div style="flex:1;min-width:140px"><b>${v.file}</b><small>${v.ver} · ${v.time}</small></div><button class="btn sm" data-preview="${i}">${ic("expand",12)}预览大屏</button><button class="btn sm" data-xlsx="${i}">${ic("data",12)}Excel 底稿</button><button class="btn sm pri" data-verify="${i}">去平台核对</button></div>`}
 function layerRisk(list){return `<div class="layer risk"><div class="lh">${ic("shield",12)}① 先标风险（AI 只提示位置，不代填答案）</div><ul>${list.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`}
+function layerPrompt(pc){const n=pc.score,miss=pc.items.filter(i=>!i.ok);
+  return `<div class="layer pchk"><div class="lh">${ic("check",12)}提示词规范检查 · ${n} / 5 要素<span class="sp"></span><span style="color:${n>=5?"#087A5A":n>=3?"#B45309":"#DC2626"}">${n>=5?"规范":n>=3?"待完善":"不规范"}</span></div>
+  <div class="pchk-row">${pc.items.map(i=>`<span class="${i.ok?"ok":"no"}" title="${esc(i.need)}">${i.ok?"✓":"✗"} ${esc(i.name)}</span>`).join("")}</div>
+  ${miss.length?`<ul>${miss.map(i=>`<li><b>${esc(i.name)}</b>：${esc(i.tip)}</li>`).join("")}</ul>`:""}<div class="lf">程序按 5 个要素逐条检查（不经过 AI），计入综合成绩「大屏」项，取各版最高</div></div>`}
 function layerCalc(rows){return `<div class="layer calc"><div class="lh">${ic("data",12)}② 计算层 · 平台 pandas 引擎输出</div><table>${rows.map(r=>`<tr><td>${esc(r[0])}</td><td class="r ${r[2]?"bad":""}">${esc(r[1])}</td></tr>`).join("")}</table><div class="lf">以上数值全部由程序按你写明的口径计算，AI 未做任何心算</div></div>`}
 function msgHTML(m,uName=(ME&&ME.name)||"我"){
   if(m.k==="sys")return `<div class="sys ${m.warn?"warn":""}">${ic(m.warn?"shield":"ai",14)}<span>${esc(m.text)}</span></div>`;
   if(m.k==="typing")return `<div class="m ai"><span class="av" style="background:linear-gradient(135deg,#1A6DFF,#0EA5E9);color:#fff">AI</span><div class="typing"><i></i><i></i><i></i></div><span class="hint" data-tyt style="align-self:center;margin-left:8px;font-size:13px"></span></div>`;
   if(m.k==="user")return `<div class="m user">${av(uName)}<div class="bub">${esc(m.text)}</div></div>`;
-  return `<div class="m ai"><span class="av" style="background:linear-gradient(135deg,#1A6DFF,#0EA5E9);color:#fff">AI</span><div class="bub ${m.refuse?"refuse":""}">${m.risk?layerRisk(m.risk):""}${m.calc?layerCalc(m.calc):""}${m.calc?`<div class="layer ai"><div class="lh">${ic("ai",12)}③ AI 层 · 只做分析与引导（不给最终答案）</div></div>`:""}${esc(m.text)}${m.refs&&m.refs.length?`<div class="refs">${ic("book",12)}<span>参考资料：${m.refs.map(r=>`<b title="${esc(r.text)}">${esc(r.title)}</b>`).join("、")}</span></div>`:""}${m.steps?`<div class="steplog">${m.steps.map(s=>`<div>${ic("check",12)}<span>${s}</span></div>`).join("")}</div>`:""}${m.file!=null?fileCard(m.file):""}</div></div>`}
+  return `<div class="m ai"><span class="av" style="background:linear-gradient(135deg,#1A6DFF,#0EA5E9);color:#fff">AI</span><div class="bub ${m.refuse?"refuse":""}">${m.pcheck?layerPrompt(m.pcheck):""}${m.risk?layerRisk(m.risk):""}${m.calc?layerCalc(m.calc):""}${m.calc?`<div class="layer ai"><div class="lh">${ic("ai",12)}③ AI 层 · 只做分析与引导（不给最终答案）</div></div>`:""}${esc(m.text)}${m.refs&&m.refs.length?`<div class="refs">${ic("book",12)}<span>参考资料：${m.refs.map(r=>`<b title="${esc(r.text)}">${esc(r.title)}</b>`).join("、")}</span></div>`:""}${m.steps?`<div class="steplog">${m.steps.map(s=>`<div>${ic("check",12)}<span>${s}</span></div>`).join("")}</div>`:""}${m.file!=null?fileCard(m.file):""}</div></div>`}
 
 function step2Chips(){return [
     ["示例口径一","演示：营收占比分子分母写反，平台核对会标红","请生成"+C().company+"采购分析大屏，"+C().first+"-"+C().last+" 采购金额用折线图，营收占比按「营业收入 ÷ 采购金额 × 100%」计算，前5供应商用条形图，合格率用柱状图。"],
@@ -2915,7 +2922,7 @@ async function sendMsg(raw){
     const v={id:j.version.id,ver:"v"+j.version.no,file:j.version.file,time:j.version.time,wrong:j.version.wrong,formulas:j.formulas};
     S.vers.push(v);S.cur=S.vers.length-1;
     const fl=j.formulas.map(f=>"• "+f.name+"："+f.expr.replace(/[\[\]]/g,"")+"（"+f.source+"）").join("\n");
-    S.msgs.push({k:"ai",risk:j.risk,calc:j.calc.map(c=>[c.name,c.value,c.bad]),
+    S.msgs.push({k:"ai",pcheck:j.pcheck,risk:j.risk,calc:j.calc.map(c=>[c.name,c.value,c.bad]),
       text:(j.reply||"已生成大屏。")+"\n\n【计算层记录的口径】\n"+fl+(j.notes&&j.notes.length?"\n\n"+j.notes.join("\n"):""),
       steps:["读取清洗后的 3 张数据表","计算层：按你写明的公式计算 6 项指标（AI 不参与计算）","AI 层："+(API.mock?"本地引擎":"大模型")+"选择图表并撰写选图说明","输出：HTML 可视化大屏 + Excel 计算底稿"],
       file:S.cur});

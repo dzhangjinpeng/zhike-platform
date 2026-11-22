@@ -55,15 +55,57 @@ def panels(m: Metrics) -> list[dict]:
     ]
 
 
+def insights(m: Metrics) -> dict:
+    """每张图一句“看点”：把图里最该看的结论直接标出来（数字来自计算层）。"""
+    a = m.agg
+    yrs = sorted(a["buy"])
+    first, last = yrs[0], yrs[-1]
+    g = (a["buy"][last] - a["buy"][first]) / a["buy"][first] * 100
+    r = a["ratio"][last]
+    total = a["detail_amt_sum"] or 1
+    mx = max(a["items"], key=lambda i: i["dev"])
+    above = sum(1 for i in a["items"] if i["dev"] > 0)
+    low = [x for x in a["low_pass5"] if x["value"] < 99.6]
+    sup_low = [x for x in a["suppliers"] if x["pass"] < 99.6]
+    slow = [x for x in a["suppliers"] if x["ontime"] < 96]
+    return {
+        "trend_buy": f"{last} 年较 {first} 年{'增长' if g >= 0 else '下降'} {abs(g):.2f}%",
+        "trend_ratio": f"{last} 年占比 {r:.2f}%" + ("，超过 100%，口径很可能写反" if r > 100 else "，采购是最主要的成本项"),
+        "dev_table": f"偏离度最高：{mx['name']} {mx['dev']:+.2f}%；{len(a['items'])} 种中 {above} 种高于市场价",
+        "top5_sup": f"第一大供应商占采购总额 {a['top5_sup'][0]['amt'] / total * 100:.2f}%",
+        "low_pass": f"{a['min_pass']['name']} 合格率 {a['min_pass']['value']:.2f}% 最低"
+                    + (f"，{len(low)} 种低于 99.6% 预警线" if low else ""),
+        "sup_pass": f"{len(sup_low)} 家供应商低于 99.6% 预警线" if sup_low else "全部供应商高于 99.6% 预警线",
+        "on_avg": f"{len(slow)} 家供应商低于 96%" if slow else "全部供应商不低于 96%",
+        "sup_ontime": f"最低：{_short(a['min_on_sup']['name'])} {a['min_on_sup']['value']:.2f}%",
+        "prov_amt": f"{a['top_prov']['name']}占 {a['top_prov']['share']:.2f}%，采购区域集中",
+    }
+
+
+def kpis(m: Metrics) -> list[list[str]]:
+    a = m.agg
+    last = max(a["buy"])
+    return [
+        [f"{last} 年采购金额", f"{a['buy'][last]:,.2f}", "万元"],
+        ["营收占比", f"{a['ratio'][last]:.2f}", "%"],
+        ["价格偏离度均值", f"{a['dev_avg']:.2f}", "%"],
+        ["最低合格率", f"{a['min_pass']['value']:.2f}", "%"],
+        ["平均及时交付率", f"{a['on_avg']:.2f}", "%"],
+        ["最集中省份占比", f"{a['top_prov']['share']:.2f}", "%"],
+    ]
+
+
 def render(m: Metrics, charts: dict, reasons: dict, version: str, wrong_keys: list[str]) -> str:
     yrs = sorted(m.agg["buy"])
     titles = {k: t.replace("2022-2024", f"{yrs[0]}-{yrs[-1]}") for k, t, _ in REQS}
     spec = []
+    ins = insights(m)
     for p in panels(m):
-        p = {**p, "title": titles[p["key"]], "type": charts.get(p["key"]), "why": reasons.get(p["key"], ""),
+        p = {**p, "title": titles[p["key"]], "ins": ins.get(p["key"], ""), "warn": p.get("warn") or (96 if p["key"] == "sup_ontime" else None), "type": charts.get(p["key"]), "why": reasons.get(p["key"], ""),
              "bad": p["key"] in wrong_keys}
         spec.append(p)
     data = json.dumps(spec, ensure_ascii=False)
+    kpi = "".join(f'<div class="k"><span>{html.escape(n)}</span><b>{html.escape(v)}<i>{u}</i></b></div>' for n, v, u in kpis(m))
     status = "程序核对发现口径异常，请回到平台核对" if wrong_keys else "数据来自平台计算层"
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -88,8 +130,25 @@ table{{width:100%;border-collapse:collapse;font-size:12.5px}}th,td{{padding:4px 
 th:first-child,td:first-child{{text-align:left}}th{{color:var(--ink2);font-weight:500;position:sticky;top:0;background:#0E2350}}
 .tw{{overflow:auto;max-height:210px}}.neg{{color:#34D399}}.pos{{color:#FCA5A5}}
 footer{{text-align:center;font-size:11px;color:var(--ink2);padding:0 0 14px}}
+.kpi{{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;padding:8px 16px 0}}
+@media(max-width:900px){{.kpi{{grid-template-columns:repeat(2,minmax(0,1fr))}}}}
+.k{{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}}.k span{{display:block;font-size:11.5px;color:var(--ink2)}}
+.k b{{font-size:20px;font-weight:700;color:#E0F2FE;font-variant-numeric:tabular-nums}}.k i{{font-style:normal;font-size:11px;color:var(--ink2);margin-left:3px}}
+.ins{{font-size:12px;color:#FDE68A;margin:0 0 2px;line-height:1.5}}.ins::before{{content:"看点  ";color:#FBBF24;font-weight:700}}
+.sw{{margin-top:8px;display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}}
+.sw button{{all:unset;cursor:pointer;font-size:12px;padding:4px 14px;color:var(--ink2)}}.sw button.on{{background:var(--hi);color:#06122B;font-weight:700}}
+.note{{display:none;margin:8px 16px 0;padding:8px 12px;border-radius:8px;font-size:12.5px;line-height:1.7}}
+body.plain{{background:#F2F2F2;color:#222}}body.plain header h1{{background:none;color:#222;-webkit-background-clip:initial}}
+body.plain .p{{background:#fff;border-color:#D0D0D0;border-radius:0}}body.plain .p h3::before{{display:none}}body.plain .p h3{{color:#222;font-weight:400}}
+body.plain .kpi,body.plain .ins,body.plain .why,body.plain .p.bad h3::after{{display:none}}body.plain .p.bad{{border-color:#D0D0D0;box-shadow:none}}
+body.plain .note{{display:block;background:#FFF7E0;color:#7A5200;border:1px solid #F0D68A}}body.plain th{{background:#fff;color:#555}}body.plain td{{color:#222}}
+body.plain header p,body.plain footer{{color:#666}}body.plain .sw{{border-color:#BBB}}body.plain .sw button{{color:#555}}
 </style></head><body>
-<header><h1>{html.escape(title(m))}</h1><p>{min(m.agg["buy"])}–{max(m.agg["buy"])} · 单位：万元 · 版本 {html.escape(version)} · <b>{status}</b></p></header>
+<header><h1>{html.escape(title(m))}</h1><p>{min(m.agg["buy"])}–{max(m.agg["buy"])} · 单位：万元 · 版本 {html.escape(version)} · <b>{status}</b></p>
+<div class="sw"><button data-m="ai" class="on">AI 优化版</button><button data-m="plain">常规做法对照</button></div></header>
+<div class="note">常规做法：同样的数据，用 Excel 默认柱形图逐张画出。纵轴从 0 开始、没有预警线、没有数值和结论标注，各原材料、各供应商的合格率柱子几乎一样高，低于预警线的问题藏在图里看不出来。
+切回「AI 优化版」对比：截断刻度、预警线标红、关键指标置顶、每张图直接标出看点。</div>
+<div class="kpi">{kpi}</div>
 <main id="grid"></main>
 <footer>本大屏由 AI 选择图表、平台程序计算全部数值（计算层与 AI 层分离）</footer>
 <script>
@@ -99,6 +158,16 @@ const AX={{axisLine:{{lineStyle:{{color:"rgba(143,166,204,.4)"}}}},axisLabel:{{c
 const TT={{trigger:"item",backgroundColor:"rgba(8,20,46,.95)",borderColor:"rgba(94,160,255,.4)",textStyle:{{color:"#E6EEFF",fontSize:12}}}};
 const fmt=(v,u)=>u==="%"?v.toFixed(2)+"%":v.toLocaleString("zh-CN",{{maximumFractionDigits:2}});
 function yRange(p){{const mn=Math.min(...p.values),mx=Math.max(...p.values);if(p.unit==="%"&&mn>=95&&mx<=100)return{{min:Math.floor(mn*2)/2-0.5,max:100}};return{{}};}}
+let PLAIN=false;
+function plainOpt(p){{
+  // 常规做法：Excel 默认簇状柱形图，纵轴从 0 开始，不标数值、不画预警线
+  const L=p.labels,V=p.values;
+  const ax={{axisLine:{{lineStyle:{{color:"#999"}}}},axisLabel:{{color:"#444",fontSize:10,interval:0,rotate:L.length>5?30:0}},splitLine:{{lineStyle:{{color:"#E5E5E5"}}}}}};
+  return{{grid:{{top:16,left:56,right:12,bottom:L.length>5?58:24}},tooltip:{{trigger:"axis"}},xAxis:{{type:"category",data:L,...ax}},
+    yAxis:{{type:"value",min:0,...ax,axisLabel:{{color:"#444",fontSize:10}}}},series:[{{type:"bar",data:V,itemStyle:{{color:"#4472C4"}},barMaxWidth:28}}]}};
+}}
+function warnLine(p){{return p.warn?{{silent:true,symbol:"none",lineStyle:{{color:"#F87171",type:"dashed",width:1.5}},
+  label:{{color:"#FCA5A5",fontSize:10,formatter:"预警线\\n"+p.warn+"%",position:"end"}},data:[{{yAxis:p.warn}}]}}:undefined;}}
 function opt(p){{
   const t=p.type,L=p.labels,V=p.values;
   const lbl={{show:true,color:"#E6EEFF",fontSize:10.5,formatter:x=>fmt(x.value,p.unit)}};
@@ -109,9 +178,10 @@ function opt(p){{
     const cat={{type:"category",data:L,inverse:h,...AX,axisLabel:{{...AX.axisLabel,interval:0,rotate:rot?30:0}}}};
     // 横向条形图每根条末尾已标数值，数值轴刻度不再显示，避免金额刻度挤在一起
     const val={{type:"value",...AX,...yRange(p),axisLabel:{{...AX.axisLabel,show:!h}}}};
-    return{{tooltip:TT,grid:{{top:22,left:h?84:50,right:h?70:14,bottom:rot?58:24}},xAxis:h?val:cat,yAxis:h?cat:val,
-    series:[{{type:"bar",barMaxWidth:22,data:V.map(v=>({{value:v,itemStyle:{{color:p.warn&&v<p.warn?"#F87171":C[0],borderRadius:h?[0,4,4,0]:[4,4,0,0]}}}})),
-    label:{{...lbl,position:h?"right":"top"}},labelLayout:{{hideOverlap:true}}}}]}};}}
+    const top=h?V.indexOf(Math.max(...V)):-1,ml=warnLine(p);if(ml&&h)ml.data=[{{xAxis:p.warn}}];
+    return{{tooltip:TT,grid:{{top:22,left:h?84:50,right:h?70:(p.warn?52:14),bottom:rot?58:24}},xAxis:h?val:cat,yAxis:h?cat:val,
+    series:[{{type:"bar",barMaxWidth:22,data:V.map((v,j)=>({{value:v,itemStyle:{{color:p.warn&&v<p.warn?"#F87171":j===top?"#FBBF24":C[0],borderRadius:h?[0,4,4,0]:[4,4,0,0]}}}})),
+    label:{{...lbl,position:h?"right":"top"}},labelLayout:{{hideOverlap:true}},markLine:ml}}]}};}}
   if(t==="pie")return{{tooltip:TT,color:C,series:[{{type:"pie",radius:["30%","66%"],data:L.map((n,i)=>({{name:n,value:V[i]}})),
     label:{{color:"#E6EEFF",fontSize:10.5,formatter:"{{b}} {{d}}%"}}}}]}};
   if(t==="radar")return{{tooltip:TT,radar:{{indicator:L.map(n=>({{name:n,max:Math.max(...V)*1.1}})),axisName:{{color:"#8FA6CC"}}}},
@@ -133,15 +203,21 @@ async function mapOpt(p){{
   }}catch(e){{return{{tooltip:TT,color:C,series:[{{type:"treemap",roam:false,nodeClick:false,breadcrumb:{{show:false}},
     data:p.labels.map((n,i)=>({{name:n,value:p.values[i]}})),label:{{formatter:x=>x.name+"\\n"+fmt(x.value,"万元")}}}}]}};}}
 }}
-const grid=document.getElementById("grid");
-SPEC.forEach(async(p,i)=>{{
+const grid=document.getElementById("grid");let CH=[],GEN=0;
+addEventListener("resize",()=>CH.forEach(c=>c.resize()));
+function draw(){{CH.forEach(c=>c.dispose());CH=[];grid.innerHTML="";const g=++GEN;
+SPEC.forEach(async(q,i)=>{{
+  const p={{...q}};
   const el=document.createElement("section");el.className="p"+(p.bad?" bad":"");
-  el.innerHTML=`<h3>${{p.title}}</h3>`;grid.appendChild(el);
+  el.innerHTML=`<h3>${{p.title}}</h3>`+(p.ins?`<div class="ins">${{p.ins}}</div>`:"");grid.appendChild(el);
   if(p.type==="table"){{const cols=p.columns||["项目","数值"],rows=p.rows||p.labels.map((n,j)=>[n,fmt(p.values[j],p.unit)]);
     el.insertAdjacentHTML("beforeend",`<div class="tw"><table><thead><tr>${{cols.map(c=>`<th>${{c}}</th>`).join("")}}</tr></thead><tbody>${{rows.map(r=>`<tr>${{r.map((c,j)=>`<td class="${{j===r.length-1&&String(c).startsWith("-")?"neg":j===r.length-1&&String(c).startsWith("+")&&c!=="+0.00%"?"pos":""}}">${{c}}</td>`).join("")}}</tr>`).join("")}}</tbody></table></div>`);}}
   else{{const box=document.createElement("div");box.className="c";el.appendChild(box);
-    let o=p.type==="map"?(p.geo?await mapOpt(p):null):opt(p);if(!o){{p.type="bar";o=opt(p);}}
-    const ch=echarts.init(box);ch.setOption(o);addEventListener("resize",()=>ch.resize());}}
+    let o=PLAIN?plainOpt(p):p.type==="map"?(p.geo?await mapOpt(p):null):opt(p);if(!o){{p.type="bar";o=opt(p);}}
+    if(g!==GEN)return;const ch=echarts.init(box);ch.setOption(o);CH.push(ch);}}
   if(p.why)el.insertAdjacentHTML("beforeend",`<div class="why">选图说明：${{p.why}}</div>`);
-}});
+}});}}
+draw();
+document.querySelectorAll(".sw button").forEach(b=>b.onclick=()=>{{PLAIN=b.dataset.m==="plain";document.body.classList.toggle("plain",PLAIN);
+  document.querySelectorAll(".sw button").forEach(x=>x.classList.toggle("on",x===b));draw();}});
 </script></body></html>"""

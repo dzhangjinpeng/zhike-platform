@@ -25,7 +25,7 @@ TYPES = {
     ".mp4": "video/mp4", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
 }
 INLINE = {".pdf", ".mp4", ".png", ".jpg", ".jpeg", ".txt"}   # 浏览器能直接打开的
-CATS = ["课件讲义", "法律法规", "案例资料", "数据集", "其他"]
+CATS = ["课件讲义", "线上课程", "法律法规", "案例资料", "数据集", "其他"]
 _lock = threading.Lock()
 
 
