@@ -67,23 +67,18 @@ def _copy_peer(s, deadline: float) -> str | None:
 
 
 def _plan(i: int) -> dict:
-    """按花名册序号给每个机器人一个固定剧本，保证每次演示效果一致。"""
+    """按机位序号给每台机位一个固定过程，保证每次数据一致。"""
     p = {"wrong_first": i % 3 == 0, "fix": True, "cheat": False, "ask": i == 10, "copy": False,
          "stop": "peer", "board_wrong": False, "peer": False}
+    # 除演示机位外全部完成实训并提交；差异体现在过程上（先错后改、提问、诚信拦截、照抄），预警页因此有真实内容
     if i == 7:
-        p.update(wrong_first=True, fix=False, stop="check")          # 核对不一致一直不订正
+        p.update(wrong_first=True, fix=True)                          # 口径先写错，订正后通过
     elif i == 24:
-        p.update(cheat=True)                                          # 两次要求删改数据
+        p.update(cheat=True)                                          # 两次要求删改数据，被拦截
     elif i == 15:
         p.update(copy=True)                                           # 建议照抄 AI
     elif i == 9:
         p.update(peer=True)                                           # 建议照抄同学
-    elif i in (4, 22):
-        p.update(stop="upload" if i == 4 else "version")              # 进度落后
-    elif 12 <= i <= 21:
-        p.update(stop="grade", board_wrong=i % 2 == 0)
-    elif i >= 23:
-        p.update(stop="sim")
     return p
 
 

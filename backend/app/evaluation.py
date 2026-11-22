@@ -59,9 +59,7 @@ def peer_submit(s: store.Session, target: str, scores: list, comment: str) -> No
         raise EvalError("请给 5 个维度都打星") from None
     if len(sc) != len(PEER_DIMS) or any(x < 1 or x > 5 for x in sc):
         raise EvalError("请给 5 个维度都打 1–5 星")
-    comment = (comment or "").strip()[:200]
-    if len(comment) < 10:
-        raise EvalError("请写至少 10 个字的评语，说清楚好在哪、哪里可以改")
+    comment = (comment or "").strip()[:200]      # 评语选填，打星即可提交
     t = store.get(target)
     if not t:
         raise EvalError("这位同学的作品已不存在")
@@ -103,7 +101,7 @@ def view(s: store.Session, ai: dict | None) -> dict:
         "peer": {"score": round(sum(sum(x["scores"]) for x in peer) / (len(peer) * 25) * 100, 1),
                  "n": len(peer), "by": f"{len(peer)} 位同学",
                  "avg": [round(sum(x["scores"][i] for x in peer) / len(peer), 2) for i in range(len(PEER_DIMS))],
-                 "comments": [x["comment"] for x in peer]} if peer else None,
+                 "comments": [x["comment"] for x in peer if x["comment"]]} if peer else None,
     }
     has_mentor = bool(mentor.get())
     keys = [k for k in WEIGHTS if k != "mentor" or has_mentor]

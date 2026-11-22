@@ -3357,7 +3357,7 @@ function peerCard(){const e=S.ev;if(!e)return "";
    ${!e.tasks.length?`<span class="hint">暂时还没有其他同学提交，稍后再来看看。</span>`:e.tasks.map(t=>{const dr=S.pd[t.target]||(S.pd[t.target]={sc:[0,0,0,0,0],com:""});
     return `<div class="peer"><div class="peer-h"><b>${t.label}</b>${t.done?`<span class="tag" style="color:#087A5A;background:#ECFAF4;border-color:transparent">已评</span>`:""}<span class="sp"></span><a class="btn sm" target="_blank" href="/api/versions/${t.vid}/dashboard.html">${ic("expand",12)}打开同学的大屏</a></div>
      ${t.done?"":`${e.peer_dims.map((n,i)=>`<div class="peer-r"><span>${n}</span>${[1,2,3,4,5].map(k=>`<button class="star ${dr.sc[i]>=k?"on":""}" data-pstar="${t.target}|${i}|${k}" title="${k} 星">★</button>`).join("")}</div>`).join("")}
-     <textarea class="inp" data-pcom="${t.target}" rows="2" placeholder="至少 10 个字：好在哪、哪里可以改（例：合格率图建议标出 99.6% 预警线）">${esc(dr.com)}</textarea>
+     <textarea class="inp" data-pcom="${t.target}" rows="2" placeholder="评语（选填）：好在哪、哪里可以改，例：合格率图建议标出 99.6% 预警线">${esc(dr.com)}</textarea>
      <div style="display:flex;justify-content:flex-end;margin-top:6px"><button class="btn sm pri" data-psub="${t.target}">提交这份互评</button></div>`}</div>`}).join("")}
    </div></div>`}
 async function peerSubmit(t){const dr=S.pd[t];if(dr.sc.some(x=>!x))return toast("5 个维度都要打星");

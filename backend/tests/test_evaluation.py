@@ -35,11 +35,11 @@ def test_four_dimensions(monkeypatch):
 
     bad = c.post("/api/eval/peer", json={"sid": a, "target": a, "scores": [5] * 5, "comment": "很好很好很好很好很好"})
     assert bad.status_code == 400
-    assert c.post("/api/eval/peer", json={"sid": a, "target": tasks[0]["target"], "scores": [5, 4, 5, 4, 5],
-                                          "comment": "短"}).status_code == 400
     r = c.post("/api/eval/peer", json={"sid": a, "target": tasks[0]["target"], "scores": [5, 4, 5, 4, 5],
                                        "comment": "图表选型合理，建议合格率图加上预警线说明"}).json()
     assert r["tasks"][0]["done"]
+    assert c.post("/api/eval/peer", json={"sid": a, "target": tasks[1]["target"], "scores": [4] * 5,
+                                          "comment": ""}).status_code == 200      # 评语选填
     got = c.get(f"/api/eval/{tasks[0]['target']}").json()
     peer = next(x for x in got["dims"] if x["key"] == "peer")
     assert peer["score"] == 92.0 and peer["n"] == 1 and "from" not in str(peer)   # 匿名
