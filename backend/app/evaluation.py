@@ -88,7 +88,7 @@ def staff_submit(s: store.Session, role: str, score, comment: str) -> None:
         raise EvalError("请填写 0–100 的分数")
     m = mentor.get() if role == "mentor" else None
     _ev(s)[role] = {"score": v, "comment": (comment or "").strip()[:300], "ts": time.time(),
-                    "by": (m["name"] if m else "任课教师")}
+                    "by": (f'{m["org"]}{m["title"]}' if m else "任课教师")}
     s.log("eval", f"{NAMES[role]}已评分")
 
 

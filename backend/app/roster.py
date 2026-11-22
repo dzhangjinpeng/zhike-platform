@@ -50,8 +50,17 @@ def _persist(st: dict) -> None:
     _apply(cur)
 
 
+def _seats_only(st: dict) -> dict:
+    """平台不收集姓名：名单里只要出现不是“NN号机”的条目，就整班换成机位号"""
+    for c in st.get("classes", []):
+        if any(not re.fullmatch(r"\d{2}号机", str(x)) for x in c.get("students", [])):
+            c["students"] = [f"{i + 1:02d}号机" for i in range(len(c["students"]) or len(DEFAULT["students"]))]
+            c["nos"] = []
+    return st
+
+
 def load_saved() -> None:
-    st = _state()
+    st = _seats_only(_state())
     cur = next((c for c in st["classes"] if c["class"] == st["current"]), st["classes"][0])
     _apply(cur)
 

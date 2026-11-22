@@ -172,29 +172,34 @@ def class_report() -> dict:
     }
 
 
+def _who(x: dict) -> str:
+    """导出表只写机位号，不写姓名"""
+    return x.get("pc") or x["name"]
+
+
 def report_xlsx() -> bytes:
     r = class_report()
     wb = Workbook()
     ws = wb.active
     ws.title = "全班成绩"
-    head = ["排名", "姓名", "学号", "机位", "综合成绩", "等级"] + [f"{x['short']}({x['pts']})" for x in r["rules"]] +            ["诚信扣分", "完成阶段", "课前测", "课后测", "是否提交", "评语"]
+    head = ["排名", "机位号", "学号", "综合成绩", "等级"] + [f"{x['short']}({x['pts']})" for x in r["rules"]] +            ["诚信扣分", "完成阶段", "课前测", "课后测", "是否提交", "评语"]
     ws.append(head)
     for i, x in enumerate(r["rows"], 1):
-        ws.append([i if x["total"] is not None else "", x["name"] + ("（模拟）" if x["bot"] else ""), x["no"], x["pc"],
+        ws.append([i if x["total"] is not None else "", _who(x), x["no"],
                    x["total"], x["level"], *(x.get("pts") or [None] * len(r["rules"])),
                    -x["deduct"] if x.get("deduct") else (0 if x.get("pts") else None), x["step_name"], x.get("pre"), x.get("post"), "是" if x["submitted"] else "否", x["comment"]])
     fill = PatternFill("solid", fgColor="1A6DFF")
     for c in ws[1]:
         c.font, c.fill, c.alignment = Font(bold=True, color="FFFFFF"), fill, Alignment(horizontal="center")
     from openpyxl.utils import get_column_letter
-    widths = [6, 12, 12, 8, 10, 8] + [10] * len(r["rules"]) + [9, 14, 8, 8, 9, 60]
+    widths = [6, 12, 12, 10, 8] + [10] * len(r["rules"]) + [9, 14, 8, 8, 9, 60]
     for i, w in enumerate(widths, 1):
         ws.column_dimensions[get_column_letter(i)].width = w
     ws.freeze_panes = "A2"
 
     s2 = wb.create_sheet("班级概况")
-    for row in [["班级", r["class"]], ["导出时间", r["date"]], ["花名册人数", r["roster"]], ["到课人数", r["joined"]],
-                ["其中模拟学生", r["bots"]], ["已提交", r["submitted"]], ["核对通过", r["passed"]],
+    for row in [["班级", r["class"]], ["导出时间", r["date"]], ["机位数", r["roster"]], ["到课人数", r["joined"]],
+                ["已提交", r["submitted"]], ["核对通过", r["passed"]],
                 ["一次写对", r["pass_first"]], ["订正后通过", r["pass_fixed"]], ["诚信拦截次数", r["integrity"]],
                 ["综合成绩平均分", r["avg"]], ["最高分", r["max"]], ["最低分", r["min"]],
                 ["课前测平均分", r["pre_avg"]], ["课后测平均分", r["post_avg"]], [],
@@ -204,12 +209,12 @@ def report_xlsx() -> bytes:
     s2.column_dimensions["A"].width, s2.column_dimensions["B"].width = 18, 24
 
     s4 = wb.create_sheet("答题板明细")
-    s4.append(["姓名", "学号"] + [n for _, n in BOARD_COLS] + ["答对空数"])
+    s4.append(["机位号", "学号"] + [n for _, n in BOARD_COLS] + ["答对空数"])
     red = Font(color="DC2626")
     for x in r["rows"]:
         if not x.get("answers"):
             continue
-        s4.append([x["name"] + ("（模拟）" if x["bot"] else ""), x["no"]] + [x["answers"][k] for k, _ in BOARD_COLS] + [x["board"]])
+        s4.append([_who(x), x["no"]] + [x["answers"][k] for k, _ in BOARD_COLS] + [x["board"]])
         for j, (k, _) in enumerate(BOARD_COLS):
             if x["ok"] and not x["ok"].get(k, True):
                 s4.cell(row=s4.max_row, column=3 + j).font = red
@@ -221,11 +226,11 @@ def report_xlsx() -> bytes:
     s4.append(["说明：红色为程序判错的空；只列出提交过答题板的学生。"])
 
     s5 = wb.create_sheet("整体分析结论")
-    s5.append(["姓名", "学号", "学生初稿（提交后锁定）", "维度得分/6", "未写到的维度", "写到但无数据", "与 AI 相似度%", "AI 点评"])
+    s5.append(["机位号", "学号", "学生初稿（提交后锁定）", "维度得分/6", "未写到的维度", "写到但无数据", "与 AI 相似度%", "AI 点评"])
     for x in r["rows"]:
         ov = x.get("overall")
         if ov:
-            s5.append([x["name"] + ("（模拟）" if x["bot"] else ""), x["no"], ov["text"], ov["score"], "、".join(ov["missed"]),
+            s5.append([_who(x), x["no"], ov["text"], ov["score"], "、".join(ov["missed"]),
                        "、".join(ov["nodata"]), ov["sim"], ov["comment"]])
             s5.cell(row=s5.max_row, column=3).alignment = Alignment(wrap_text=True, vertical="top")
     for c in s5[1]:
@@ -235,14 +240,14 @@ def report_xlsx() -> bytes:
 
     s6 = wb.create_sheet("四维评价")
     keys = list(evaluation.WEIGHTS)
-    s6.append(["姓名", "学号", "四维总评"] + [f"{evaluation.NAMES[k]}（{evaluation.WEIGHTS[k]}%）" for k in keys]
+    s6.append(["机位号", "学号", "四维总评"] + [f"{evaluation.NAMES[k]}（{evaluation.WEIGHTS[k]}%）" for k in keys]
               + ["教师评语", "企业导师评语", "同学评语"])
     for x in r["rows"]:
         e = x.get("eval")
         if not e:
             continue
         d = {y["key"]: y for y in e["dims"]}
-        s6.append([x["name"] + ("（模拟）" if x["bot"] else ""), x["no"], e["total"]]
+        s6.append([_who(x), x["no"], e["total"]]
                   + [d[k]["score"] if k in d and d[k]["done"] else ("未启用" if k not in d else "待评") for k in keys]
                   + [(d.get("teacher") or {}).get("comment", ""), (d.get("mentor") or {}).get("comment", ""),
                      "；".join((d.get("peer") or {}).get("comments", []))])

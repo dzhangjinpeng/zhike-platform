@@ -696,6 +696,8 @@ tbody tr.clickrow{cursor:pointer}
 .dtbl .pos{color:var(--red-ink);font-weight:600}.dtbl .neg{color:var(--mint-ink);font-weight:600}
 
 .sticky{position:sticky;top:80px}
+/* 两栏页面：较短的一栏随页面滚动停在顶部，避免下拉后一侧大片空白 */
+@media (min-width:1061px){.split>*,.split.rev>*,.c-wrap>*,.col2-set>*{position:sticky;top:80px}}
 .dash.nar .dash-g{grid-template-columns:repeat(2,minmax(0,1fr))}
 .dash.nar{--ch:165px}
 .dashbox{max-height:calc(100vh - 200px);overflow:auto;padding:10px}
@@ -1117,38 +1119,36 @@ setInterval(async()=>{if(S.role!=="s"||!API.sid)return;
     if(j.notices.length&&S.view==="s-class"&&S.step===2)render()}catch(e){}},4000);
 
 /* ================= 后端 API（计算层在服务器，AI 层由服务器调用大模型） ================= */
-let ME=(()=>{try{return JSON.parse(localStorage.getItem("zk_me")||"null")}catch(e){return null}})();
+/* 平台不收集姓名：学生以机位号签到，机位号就是学生标识 */
+const normPc=v=>{const m=String(v||"").match(/\d+/);return m?String(+m[0]).padStart(2,"0")+"号机":""};
+let ME=(()=>{try{const m=JSON.parse(localStorage.getItem("zk_me")||"null");if(!m)return null;const pc=normPc(m.pc||m.name);return pc?{...m,name:pc,pc}:null}catch(e){return null}})();
 function getSids(){try{return JSON.parse(localStorage.getItem("zk_sids")||"{}")}catch(e){return {}}}
 /* 切换学生：每个学生在本浏览器各自保留会话，切回来时续上进度 */
 function switchStudent(){const el=document.getElementById("fs"),sids=getSids(),cur=ME&&ME.name;
-  el.innerHTML=`<div class="fs-win modal" style="width:min(560px,100%)"><div class="fs-h"><b>切换学生</b><span class="hint" style="margin-left:8px">同一台电脑可切换不同学生，各自保留进度</span><span class="sp"></span><button class="btn sm" id="fsClose">${ic("x",14)}关闭</button></div>
+  el.innerHTML=`<div class="fs-win modal" style="width:min(560px,100%)"><div class="fs-h"><b>切换机位</b><span class="hint" style="margin-left:8px">同一台电脑可切换不同机位，各自保留进度</span><span class="sp"></span><button class="btn sm" id="fsClose">${ic("x",14)}关闭</button></div>
    <div class="fs-b" style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
-    <div class="sw-grid">${NAMES.map((n,i)=>`<button class="sw-btn ${n===cur?"on":""}" data-swname="${n}" data-swpc="${String(i+1).padStart(2,"0")}号机"><b>${n}</b><small>${String(i+1).padStart(2,"0")}号机${sids[n]?" · 有进度":""}</small></button>`).join("")}</div>
-    <div style="display:flex;gap:8px"><input id="swOther" placeholder="不在名单里？输入姓名" style="flex:1;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px"><button class="btn" id="swOtherGo">切换</button></div>
+    <div class="sw-grid">${NAMES.map(n=>`<button class="sw-btn ${n===cur?"on":""}" data-swpc="${n}"><b>${n}</b><small>${sids[n]?"有进度":"&nbsp;"}</small></button>`).join("")}</div>
    </div></div>`;
   el.hidden=false;
-  const go=(name,pc)=>{ME={name,pc};try{localStorage.setItem("zk_me",JSON.stringify(ME))}catch(e){}location.reload()};
-  el.querySelectorAll("[data-swname]").forEach(b=>b.onclick=()=>go(b.dataset.swname,b.dataset.swpc));
-  el.querySelector("#swOtherGo").onclick=()=>{const n=el.querySelector("#swOther").value.trim();if(n)go(n,"")};
+  const go=pc=>{ME={name:pc,pc};try{localStorage.setItem("zk_me",JSON.stringify(ME))}catch(e){}location.reload()};
+  el.querySelectorAll("[data-swpc]").forEach(b=>b.onclick=()=>go(b.dataset.swpc));
   el.querySelector("#fsClose").onclick=()=>{el.hidden=true;el.innerHTML=""};
 }
 function askJoin(){return new Promise(res=>{const el=document.getElementById("fs");
   el.innerHTML=`<div class="fs-win modal" style="width:min(420px,100%)"><div class="fs-h"><b>实训签到</b><span class="sp"></span><span class="hint">${esc((S.roster&&S.roster.class)||"")}</span></div>
    <div class="fs-b" style="padding:18px;display:flex;flex-direction:column;gap:12px">
-    <label class="hint">姓名<input id="joinName" list="joinNames" placeholder="输入你的姓名（可从名单中选择）" autocomplete="off" style="display:block;width:100%;margin-top:5px;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:16px"></label>
-    <datalist id="joinNames">${NAMES.map(n=>`<option value="${n}">`).join("")}</datalist>
-    <label class="hint">机位号<input id="joinPc" placeholder="如 05号机（看电脑上的编号）" style="display:block;width:100%;margin-top:5px;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:16px"></label>
-    <div class="hint">签到后，老师端能实时看到你的实训进度。</div>
+    <label class="hint">机位号<input id="joinPc" inputmode="numeric" placeholder="如 05（看电脑上贴的编号）" style="display:block;width:100%;margin-top:5px;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:16px"></label>
+    <div class="hint">只需填写机位号，平台不收集姓名。签到后，老师端能实时看到你的实训进度。</div>
     <button class="btn pri lg" id="joinGo" style="justify-content:center">进入实训</button></div></div>`;
-  el.hidden=false;setTimeout(()=>{const i=document.getElementById("joinName");if(i)i.focus()},50);
-  document.getElementById("joinGo").onclick=()=>{const n=document.getElementById("joinName").value.trim(),pc=document.getElementById("joinPc").value.trim();if(!n){toast("请填写姓名");return}
-    ME={name:n,pc:pc};try{localStorage.setItem("zk_me",JSON.stringify(ME))}catch(e){}el.hidden=true;el.innerHTML="";res(ME)}})}
+  el.hidden=false;setTimeout(()=>{const i=document.getElementById("joinPc");if(i)i.focus()},50);
+  document.getElementById("joinGo").onclick=()=>{const pc=normPc(document.getElementById("joinPc").value);if(!pc){toast("请填写机位号（数字）");return}
+    ME={name:pc,pc};try{localStorage.setItem("zk_me",JSON.stringify(ME))}catch(e){}el.hidden=true;el.innerHTML="";res(ME)}})}
 const API={sid:null,mock:null,_p:null,
   ensure(){if(this.sid)return Promise.resolve(this.sid);
     if(!this._p)this._p=(async()=>{if(!ME)await askJoin();
       const sids=getSids(),old=sids[ME.name]||"";
       const r=await fetch("/api/session",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({},ME,{sid:old}))});const j=await r.json();
-      this.sid=j.sid;this.mock=j.mock;ME.no=j.no;sids[ME.name]=j.sid;try{localStorage.setItem("zk_sids",JSON.stringify(sids))}catch(e){}
+      this.sid=j.sid;this.mock=j.mock;ME.no=j.no;if(j.name){ME.name=j.name;ME.pc=j.pc||ME.pc;try{localStorage.setItem("zk_me",JSON.stringify(ME))}catch(e){}}sids[ME.name]=j.sid;try{localStorage.setItem("zk_sids",JSON.stringify(sids))}catch(e){}
       S.qz={};S.preDone=S.postDone=false;S.preQ={};S.postQ={};
       if(j.resumed)await restoreState();
       renderTopNav();return this.sid})().finally(()=>{this._p=null});
@@ -1196,7 +1196,8 @@ const I={
 };
 const ic=(k,s=15)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[k]||""}</svg>`;
 const AVC=[["#EDF4FF","#1A6DFF"],["#E9F9F3","#087A5A"],["#FEF6E8","#B45309"],["#F3EFFE","#6D28D9"],["#FFF2F2","#C81E25"],["#E6F7FB","#0369A1"]];
-function av(name){const i=(name||"A").charCodeAt(0)%AVC.length;const [bg,fg]=AVC[i];return `<span class="av" style="background:${bg};color:${fg}">${esc((name||"用")[0])}</span>`}
+const avText=n=>{const m=String(n||"").match(/^(\d+)号机$/);return m?m[1]:String(n||"用")[0]};
+function av(name){const t=avText(name),i=(+t||String(name||"A").charCodeAt(0))%AVC.length;const [bg,fg]=AVC[i];return `<span class="av" style="background:${bg};color:${fg}">${esc(t)}</span>`}
 /* 课程思政“润物无声”：标签只在教师的课程思政设计页出现，其余页面让思政内容自然融入情境 */
 const szTag=(stage="思政",soft=false)=>S.view==="t-sz"?`<span class="sz-chip ${soft?"soft":""}">${ic("shield",11)}课程思政 · ${stage}</span>`:"";
 
@@ -1358,8 +1359,8 @@ function composeNotice(){const el=$("#fs");el.hidden=false;const k=S.portalNewsT
   $("#ntSave").onclick=async()=>{try{const r=await fetch("/api/notices",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind:$("#ntKind").value,title:$("#ntTitle").value,body:$("#ntBody").value,pin:$("#ntPin").checked})});
     const j=await r.json();if(!r.ok)throw new Error(j.detail||"发布失败");el.hidden=true;el.innerHTML="";S.notices=undefined;S.portalNewsTab=j.kind;
     toast(j.kind==="notice"?"已发布，并推送给 "+j.pushed+" 名在线学生":"已发布");render()}catch(e){toast(e.message)}}}
-const NAMES=["王子涵","陈思远","刘雅琪","张宇航","赵敏","孙浩然","周雪梅","吴俊杰","郑欣怡","冯泽宇","蒋雨桐","韩磊","杨诗涵","朱明轩","秦婉清","何志强","吕梦琪","施嘉豪","孔令仪","曹宇轩","严若溪","华天宇","金梓萱","魏景行","韩子墨","陶然","姜语嫣","戚明远","谢安琪","邹承泽"];
-/* 花名册：老师导入后以服务器为准（/api/roster），这里原地替换 NAMES */
+const NAMES=Array.from({length:30},(_,i)=>String(i+1).padStart(2,"0")+"号机");
+/* 机位表以服务器为准（/api/roster），这里原地替换 NAMES */
 function loadRoster(){fetch("/api/roster").then(r=>r.json()).then(j=>{if(j.students&&j.students.length){NAMES.splice(0,NAMES.length,...j.students)}S.roster=j;render()}).catch(()=>{})}
 loadRoster();
 /* AI 工作台数据都从后端读：/api/kb（知识库）、/api/teacher/modules（调用次数）、/api/prompts（在用提示词） */
@@ -1785,7 +1786,7 @@ function portalView(isStu){
   return `<div class="page-shell">
   <section class="hero-light">
     <div>
-      <h2>${isStu?`你好，${esc((ME&&ME.name)||"同学")}`:"智慧教育 · 财务大数据 AI 实训平台"}</h2>
+      <h2>${isStu?`你好，${esc((ME&&ME.name)?ME.name+"同学":"同学")}`:"智慧教育 · 财务大数据 AI 实训平台"}</h2>
       <p>${isStu?`本次任务：${esc(C().company)}采购分析。按「课前看资料、做课前测 → 课中 AI 生成大屏并核对 → 课后测评」三步完成。`:"打通「课前视频与知识点先学 → 课中 AI 选图诊断与机房监控 → 课后复盘」及全流程课程思政闭环。"}</p>
     </div>
     <div class="hero-metrics">
@@ -1841,8 +1842,8 @@ function portalView(isStu){
     <div class="prof-wrap">
       <div class="card prof-card">
         <div style="display:flex;align-items:center;gap:11px">
-          <span class="av ${isStu?"":"tpic"}" style="width:40px;height:40px;font-size:17px;background:linear-gradient(135deg,#1A6DFF,#0EA5E9);color:#fff">${isStu?esc(((ME&&ME.name)||"学")[0]):""}</span>
-          <div><b style="font-size:16.5px">${isStu?esc((ME&&ME.name)||"未签到"):"会计老师"}</b><div class="hint">${isStu?esc(((T&&T.class)||(S.roster&&S.roster.class)||"301班")+((ME&&ME.pc)?" · "+ME.pc:"")):"财务大数据教研组"}</div></div>
+          <span class="av ${isStu?"":"tpic"}" style="width:40px;height:40px;font-size:17px;background:linear-gradient(135deg,#1A6DFF,#0EA5E9);color:#fff">${isStu?esc(avText((ME&&ME.name)||"学")):""}</span>
+          <div><b style="font-size:16.5px">${isStu?esc((ME&&ME.name)||"未签到"):"会计老师"}</b><div class="hint">${isStu?esc(((T&&T.class)||(S.roster&&S.roster.class)||"301班")+((ME&&ME.pc&&ME.pc!==ME.name)?" · "+ME.pc:"")):"财务大数据教研组"}</div></div>
         </div>
         <div class="prof-nums">
           ${isStu
@@ -2004,7 +2005,7 @@ V["t-chat"]=()=>{
   <div class="page-head"><h1>会话管理</h1><span class="ph-sub">学生实训 AI 对话回放与思政合规审计（实时）</span><span class="sp"></span><select id="chatFilterSel" style="height:32px;border-radius:8px;border:1px solid var(--line);padding:0 11px;background:var(--surface);font-size:14.5px"><option value="all" ${S.chatFilter==="all"?"selected":""}>全部会话 (${all.length})</option><option value="warn" ${S.chatFilter==="warn"?"selected":""}>仅看异常 / 思政拦截</option><option value="ok" ${S.chatFilter==="ok"?"selected":""}>正常通过</option></select></div>
   ${!cur?`<div class="card done-card"><p>还没有学生会话。学生在 AI 实训工作台签到并发送消息后，这里会实时出现。</p></div>`:`<div class="split">
    <div class="card"><div class="lcol">${list.map(c=>`<button class="lrow ${c.sid===cur.sid?"on":""}" data-tchatsel="${c.sid}"><div class="lrow-t">${av(c.name)}<span>${esc(c.name)}</span>${botTag(c)}<span class="sp"></span><span class="st-dot ${c.cls}"><i></i>${c.st}</span></div><div class="lrow-s">${esc(c.pc||"")} · ${c.step_name}${c.versions?" · 已生成 v"+c.versions:""} · ${esc(c.last_action)}</div></button>`).join("")}</div></div>
-   <div class="card" style="overflow:hidden"><div class="chat-h">${av(cur.name)}<div><b>${esc(cur.name)}</b> <span class="hint">(${esc(cur.pc||"—")} · ${cur.no||"—"})</span></div><span class="sp"></span><button class="btn sm" data-tstu="${cur.sid}">查看学生档案</button></div><div class="msgs" style="max-height:500px">${!d?`<div class="hint" style="padding:16px">加载中…</div>`:d.msgs.length?d.msgs.map(m=>msgHTML(m,cur.name)).join(""):`<div class="hint" style="padding:16px">该学生还没有和 AI 对话（当前：${cur.step_name}）</div>`}</div></div>
+   <div class="card" style="overflow:hidden"><div class="chat-h">${av(cur.name)}<div><b>${esc(cur.name)}</b> <span class="hint">(${cur.pc&&cur.pc!==cur.name?esc(cur.pc)+" · ":""}${cur.no||"—"})</span></div><span class="sp"></span><button class="btn sm" data-tstu="${cur.sid}">查看学生档案</button></div><div class="msgs" style="max-height:500px">${!d?`<div class="hint" style="padding:16px">加载中…</div>`:d.msgs.length?d.msgs.map(m=>msgHTML(m,cur.name)).join(""):`<div class="hint" style="padding:16px">该学生还没有和 AI 对话（当前：${cur.step_name}）</div>`}</div></div>
   </div>`}`);
 };
 
@@ -2018,7 +2019,7 @@ V["t-tool"]=()=>{
   <div class="g3">${m.modules.map(p=>`<div class="card pcard ${p.id==="integrity"?"sz-pcard sz-top":""}">
     <div class="pcard-top"><span class="pcard-ic ${p.id==="integrity"?"sz":""}">${ic(p.id==="integrity"?"shield":p.id==="kb"?"kb":"plug",17)}</span><div style="flex:1;min-width:0"><b style="font-size:16px">${p.name}</b><div class="hint">${p.last?"最近一次 "+p.last:"本节课还没有调用"}</div></div></div>
     <div style="font-size:14.5px;color:var(--ink-2);line-height:1.68;flex:1">${p.desc}</div>
-    <div class="pcard-foot"><span>调用 <b>${p.calls}</b> 次</span>${p.bot_calls?`<span class="hint">其中模拟学生 ${p.bot_calls}</span>`:""}</div>
+    <div class="pcard-foot"><span>调用 <b>${p.calls}</b> 次</span></div>
   </div>`).join("")}</div>`);
 };
 
@@ -2298,7 +2299,7 @@ function courseView(isStu){
     <div class="c-sec">${kdTag("难点")}教学难点</div><div style="font-size:14.5px;color:var(--ink-2);line-height:1.7">${sel.kd.n}</div>
     ${isStu?"":`<div class="c-sec">${ic("ai",13)}AI 应用点</div><ul class="c-list">${sel.ai.map(x=>`<li>${x}</li>`).join("")}</ul>`}
     <div class="c-sec">${ic("data",13)}实训情境</div><div style="font-size:14.5px;color:var(--ink-2)">${sel.scene}</div>
-    ${sel.now?(()=>{const m=aiData("mentorData","/api/teacher/mentor");const M=m&&m.mentor;return M?`<div class="c-sec">${ic("shield",13)}企业岗位标准（${esc(M.org)} · ${esc(M.name)}导师）</div><ul class="c-list">${M.standards.map(x=>`<li>${esc(x.text)}<span class="hint">（${esc(x.source)}）</span></li>`).join("")}</ul>`:isStu?"":`<div class="c-sec">${ic("shield",13)}企业岗位标准</div><div class="hint">还没有设置企业导师。可在 <a href="#t-set">管理中心</a> 填写合作企业导师与岗位标准。</div>`})():""}
+    ${sel.now?(()=>{const m=aiData("mentorData","/api/teacher/mentor");const M=m&&m.mentor;return M?`<div class="c-sec">${ic("shield",13)}企业岗位标准（${esc(M.org)} · ${esc(M.title)}）</div><ul class="c-list">${M.standards.map(x=>`<li>${esc(x.text)}<span class="hint">（${esc(x.source)}）</span></li>`).join("")}</ul>`:isStu?"":`<div class="c-sec">${ic("shield",13)}企业岗位标准</div><div class="hint">还没有设置企业导师。可在 <a href="#t-set">管理中心</a> 填写合作企业导师与岗位标准。</div>`})():""}
     ${sel.ds?`<div class="c-sec">${ic("pulse",13)}产业对接</div><div style="font-size:14.5px;color:var(--ink-2);line-height:1.7">${IND.chain} · ${IND.jobs}</div>`+dsSheet(sel.no):""}`
     :`<div class="note" style="margin-top:4px">${ic("book",14)}<span>${sel.st==="done"?"本任务已讲过（按老师设置的教学进度）。":"本任务还没有讲到，教学设计待老师补充。"}平台目前只开放了 4.1 的 AI 实训。</span></div>`;
   const action=sel.now?`<a class="btn pri" href="#${isStu?"s-class":"t-home"}">${ic("ai",13)}${isStu?"进入 AI 实训":"进入 AI 工作台"}</a><a class="btn" href="#${isStu?"s-res":"t-res"}">课前资源</a>`
@@ -2346,8 +2347,8 @@ V["t-stu"]=()=>`<div class="page-shell">
       <button class="${S.stuTab==="sum"?"on":""}" data-stab="sum">本节课总结</button>
     </div>
     <span class="sp"></span>
-    ${S.stuTab==="live"||S.stuTab==="list"?`<button class="btn sm" id="resetSeatBtn" title="只清空演示机位上的记录，其他学生不受影响；该机器上的学生端几秒内自动刷新、从第一步重新开始">${ic("play",12)}重置演示机位${T&&T.demo_pc?"（"+T.demo_pc+"）":""}</button><button class="btn sm" id="demoClassBtn" title="让花名册其余同学以“模拟学生”身份走一遍真实流程，用于课前预演课堂流程">${ic("play",12)}模拟课堂</button><button class="btn sm" id="resetClassBtn" title="清空全部学生会话">清空课堂</button>`:""}
-    ${S.stuTab==="list"?`<button class="btn sm" id="rosterBtn" title="Excel/CSV 保留“姓名”列（可加“学号”列）；TXT 每行一个名字">${ic("up",12)}导入花名册</button>${S.roster&&S.roster.custom?`<button class="btn sm" id="rosterReset">恢复示例名单</button>`:""}<input type="file" id="rosterFile" accept=".xlsx,.xls,.csv,.txt" style="display:none">`:""}
+    ${S.stuTab==="live"||S.stuTab==="list"?`<button class="btn sm" id="resetSeatBtn" title="只清空演示机位上的记录，其他学生不受影响；该机器上的学生端几秒内自动刷新、从第一步重新开始">${ic("play",12)}重置演示机位${T&&T.demo_pc?"（"+T.demo_pc+"）":""}</button>`:""}
+    
     ${S.stuTab==="sum"?`<a class="btn pri" href="/api/teacher/report.xlsx" download>${ic("file",14)}导出全班成绩单 Excel</a>`:""}
     ${S.stuTab==="live"?`<button class="btn sm" id="pickLabMediaBtn">${ic("up",12)}导入机房监控图 / 视频</button>`:""}
   </div>
@@ -2360,18 +2361,18 @@ function classBar(){
    <span class="tag" title="在页面右上角的班级下拉框里切换班级">${esc(R.class)} · ${R.students.length} 人</span>
    <button class="btn sm" data-cls="create" title="新建一个班级">新建班级</button>
    <button class="btn sm" data-cls="rename" title="修改当前班级名称">改名</button>
-   ${R.classes.length>1?`<button class="btn sm" data-cls="delete" title="删除当前班级（只删名单，不影响其他班级）">删除</button>`:""}
+   ${R.classes.length>1?`<button class="btn sm" data-cls="delete" title="删除当前班级（不影响其他班级）">删除</button>`:""}
   </span>`;
 }
 async function classAct(action,name,new_name){
   try{const r=await fetch("/api/teacher/class",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,name,new_name})});
     const j=await r.json();if(!r.ok)throw new Error(j.detail||"操作失败");S.roster=j;
     if(j.students.length)NAMES.splice(0,NAMES.length,...j.students);
-    toast({create:"已新建并切换到「"+j.class+"」，请导入本班花名册",switch:"已切换到「"+j.class+"」",rename:"班级已改名为「"+j.class+"」",delete:"已删除，当前班级：「"+j.class+"」"}[action]);
+    toast({create:"已新建并切换到「"+j.class+"」",switch:"已切换到「"+j.class+"」",rename:"班级已改名为「"+j.class+"」",delete:"已删除，当前班级：「"+j.class+"」"}[action]);
     T=null;render();pollT(true)}catch(e){toast(e.message)}
 }
 function tReady(){return `<div class="card done-card"><p>正在连接课堂数据…</p></div>`}
-function botTag(x){return x&&x.bot?`<span class="tag" style="margin-left:4px;font-size:12px;padding:0 5px" title="模拟课堂生成的学生">模拟</span>`:""}
+function botTag(x){return ""}
 function seatMap(warnPcs){
   const byName=Object.fromEntries(T.students.map(x=>[x.name,x]));
   const byPc=Object.fromEntries(T.students.filter(x=>x.sid&&x.pc).map(x=>[x.pc,x]));
@@ -2379,7 +2380,7 @@ function seatMap(warnPcs){
     const x=byPc[pc]||(demo?null:byName[n])||{name:demo?"演示机位":n,pc};
     const warn=x.sid&&warnPcs.includes(x.pc);
     const c=!x.sid||!x.online?"off":warn?"bad":x.submitted?"done":"on";
-    return `<div class="seat ${c}" ${x.sid?`data-tstu="${x.sid}"`:""} title="${esc(x.name)} · ${x.step_name||"未上线"}"><b>${esc((x.pc||"").replace("号机",""))}</b><span>${esc(x.name)}</span><i>${x.sid?(warn?"预警":x.step_name.replace(/^[①-⑤]\s*/,"")):"未上线"}</i></div>`}).join("");
+    return `<div class="seat ${c}" ${x.sid?`data-tstu="${x.sid}"`:""} title="${esc(x.name)} · ${x.step_name||"未上线"}"><b>${esc((x.pc||"").replace("号机",""))}</b><span>${x.name!==x.pc?esc(x.name):""}</span><i>${x.sid?(warn?"预警":x.step_name.replace(/^[①-⑤]\s*/,"")):"未上线"}</i></div>`}).join("");
   return `<div class="seatmap">${seats}</div>`;
 }
 function renderTLiveBody(){
@@ -2394,12 +2395,12 @@ function renderTLiveBody(){
   const ERRS=T.errors.map((e,i)=>[e.name,e.count,Math.max(1,T.errors_base),COLORS[i%5]]);
   const errSum=T.errors.reduce((a,e)=>a+e.count,0);
   return `
-  ${J===0?`<div class="note" style="margin-bottom:14px">${ic("monitor",15)}<span>还没有学生进入实训。学生端打开「AI 实训工作台」签到后，这里每 3 秒自动更新；课前预演可点右上角「模拟课堂」。</span></div>`:""}
+  ${J===0?`<div class="note" style="margin-bottom:14px">${ic("monitor",15)}<span>还没有学生进入实训。学生端打开「AI 实训工作台」签到后，这里每 3 秒自动更新。</span></div>`:""}
   <div class="card">
     <div class="card-h sep">
       <h3>机房学生电脑实时监控</h3>
       <span class="st-dot ${T.online?"ok":"info"}"><i></i>${T.online} / ${T.roster} 台在线</span>
-      ${T.bots?`<span class="tag" title="由「模拟课堂」生成，走的是真实计算与核对流程">含 ${T.bots} 名模拟学生</span>`:""}
+      
       ${szTag("课中")}
       <span class="sp"></span>
       <span class="hint">更新于 ${T.now}</span>
@@ -2419,7 +2420,7 @@ function renderTLiveBody(){
         </div>
         <div class="pc-box">
           <div class="pc-head"><span>重点关注机位</span><span class="hint" style="font-weight:500">点击查看明细</span></div>
-          <div class="pc-list">${pcs.length?pcs.map(pc=>`<div class="pc-row" data-tstu="${pc.sid}"><b class="num" style="min-width:50px">${esc(pc.pc||"—")}</b><span style="font-weight:600">${esc(pc.n)}${botTag(bySid[pc.sid])}</span><span style="flex:1;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(pc.step)}">${esc(pc.step)}</span><span class="st-dot ${pc.cls}"><i></i>${pc.st}</span></div>`).join(""):`<div class="hint" style="padding:16px">暂无需要关注的机位</div>`}</div>
+          <div class="pc-list">${pcs.length?pcs.map(pc=>`<div class="pc-row" data-tstu="${pc.sid}"><b class="num" style="min-width:50px">${esc(pc.pc||"—")}</b>${pc.n&&pc.n!==pc.pc?`<span style="font-weight:600">${esc(pc.n)}</span>`:""}<span style="flex:1;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(pc.step)}">${esc(pc.step)}</span><span class="st-dot ${pc.cls}"><i></i>${pc.st}</span></div>`).join(""):`<div class="hint" style="padding:16px">暂无需要关注的机位</div>`}</div>
         </div>
       </div>
     </div>
@@ -2517,8 +2518,7 @@ function renderTSumBody(){
   const bar=Object.entries(R.dist).filter(([,n])=>n).map(([k,n])=>`<div title="${k} ${n} 人" style="flex:${n};background:${LV[k]};color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;min-width:44px">${k} ${n}</div>`).join("");
   const cell=v=>v===undefined||v===null?`<span class="hint">—</span>`:v;
   return `
-  ${R.joined?"":`<div class="note" style="margin-bottom:14px">${ic("monitor",15)}<span>还没有学生进入实训。学生陆续完成实训后，这里自动汇总成全班成绩；课前预演可在「课中实时监控」点「模拟课堂」。</span></div>`}
-  ${R.bots?`<div class="note" style="margin-bottom:14px">${ic("monitor",15)}<span>其中 ${R.bots} 名是「模拟课堂」生成的模拟学生，导出表中姓名后标注“（模拟）”。</span></div>`:""}
+  ${R.joined?"":`<div class="note" style="margin-bottom:14px">${ic("monitor",15)}<span>还没有学生进入实训。学生陆续完成实训后，这里自动汇总成全班成绩。</span></div>`}
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:14px">
    ${tile(R.joined+" / "+R.roster,"到课人数",(R.class||"本班")+" · "+R.date)}
    ${tile(R.submitted,"已提交成果","核对通过 "+R.passed+" 人")}
@@ -2537,9 +2537,9 @@ function renderTSumBody(){
    </tbody></table><div class="hint" style="margin-top:10px;line-height:1.7">${esc(R.check_note)}。<br>${esc(R.deduct_note)}。课前测、课后测单独统计，不计入综合成绩。</div></div></div>
   </div>
   <div style="margin-top:14px">${aiRulesCard(false)}</div>
-  <div class="card" style="margin-top:14px"><div class="card-h sep"><h3>全班成绩与评语</h3><span class="sp"></span><span class="hint">评语只陈述平台记录到的操作事实，可点学生姓名查看完整过程</span></div>
-   <div class="tbl-wrap" style="max-height:560px;overflow-y:auto"><table><thead><tr><th>排名</th><th>学生</th><th>机位</th><th class="r">综合</th><th>等级</th><th class="r" title="教师 40% · AI 30% · 学生互评 15% · 企业导师 15%，未评维度不参与加权">四维总评</th>${R.rules.map(r=>`<th class="r" style="white-space:nowrap" title="${esc(r.name)}">${r.short}<span class="hint" style="font-weight:400">/${r.pts}</span></th>`).join("")}<th class="r">诚信</th><th>评语</th></tr></thead><tbody>
-   ${R.rows.map((x,i)=>`<tr class="${x.sid?"clickrow":""}" ${x.sid?`data-tstu="${x.sid}"`:""} style="${x.sid?"":"opacity:.55"}"><td class="num">${x.total!=null?i+1:""}</td><td style="white-space:nowrap"><span class="name">${av(x.name)}${esc(x.name)}${botTag(x)}</span></td><td class="num hint" style="white-space:nowrap">${esc(x.pc||"—")}</td><td class="r num" style="font-weight:800">${cell(x.total)}</td><td><span class="tag" style="color:#fff;background:${LV[x.level]};border-color:transparent">${x.level}</span></td><td class="r num" style="font-weight:700;color:#1A56D6">${x.eval&&x.eval.total!=null?x.eval.total+(x.eval.complete?"":`<span class="hint" style="font-weight:400">*</span>`):"—"}</td>${R.rules.map((_,k)=>`<td class="r num">${cell(x.pts?x.pts[k]:null)}</td>`).join("")}<td class="r num" style="${x.deduct?"color:var(--red-ink)":""}">${x.pts?(x.deduct?"−"+x.deduct:0):cell(null)}</td><td style="font-size:13.5px;min-width:260px">${esc(x.comment)}</td></tr>`).join("")}
+  <div class="card" style="margin-top:14px"><div class="card-h sep"><h3>全班成绩与评语</h3><span class="sp"></span><span class="hint">评语只陈述平台记录到的操作事实，可点机位号查看完整过程</span></div>
+   <div class="tbl-wrap" style="max-height:560px;overflow-y:auto"><table><thead><tr><th>排名</th><th>机位号</th><th>学号</th><th class="r">综合</th><th>等级</th><th class="r" title="教师 40% · AI 30% · 学生互评 15% · 企业导师 15%，未评维度不参与加权">四维总评</th>${R.rules.map(r=>`<th class="r" style="white-space:nowrap" title="${esc(r.name)}">${r.short}<span class="hint" style="font-weight:400">/${r.pts}</span></th>`).join("")}<th class="r">诚信</th><th>评语</th></tr></thead><tbody>
+   ${R.rows.map((x,i)=>`<tr class="${x.sid?"clickrow":""}" ${x.sid?`data-tstu="${x.sid}"`:""} style="${x.sid?"":"opacity:.55"}"><td class="num">${x.total!=null?i+1:""}</td><td style="white-space:nowrap"><span class="name">${av(x.name)}${esc(x.name)}${botTag(x)}</span></td><td class="num hint" style="white-space:nowrap">${esc(x.no||"—")}</td><td class="r num" style="font-weight:800">${cell(x.total)}</td><td><span class="tag" style="color:#fff;background:${LV[x.level]};border-color:transparent">${x.level}</span></td><td class="r num" style="font-weight:700;color:#1A56D6">${x.eval&&x.eval.total!=null?x.eval.total+(x.eval.complete?"":`<span class="hint" style="font-weight:400">*</span>`):"—"}</td>${R.rules.map((_,k)=>`<td class="r num">${cell(x.pts?x.pts[k]:null)}</td>`).join("")}<td class="r num" style="${x.deduct?"color:var(--red-ink)":""}">${x.pts?(x.deduct?"−"+x.deduct:0):cell(null)}</td><td style="font-size:13.5px;min-width:260px">${esc(x.comment)}</td></tr>`).join("")}
    </tbody></table></div></div>
   ${boardTable(R)}
   ${overallTable(R)}`;
@@ -2574,7 +2574,7 @@ function renderTCmpBody(){
   S.cmp.forEach(id=>{if(!TD[id])setTimeout(()=>loadTD(id),0)});
   const ds=S.cmp.map(id=>TD[id]).filter(x=>x&&!x.failed);
   const pick=`<div class="card"><div class="card-h sep"><h3>选择要对比的学生</h3><span class="sp"></span><span class="hint">最多 4 人 · 已选 ${S.cmp.length}</span>${S.cmp.length?`<button class="btn sm" id="cmpClear">清空</button>`:""}</div>
-   <div class="card-b" style="padding-top:12px"><div class="cmp-pick">${joined.length?joined.map(x=>{const on=S.cmp.includes(x.sid),st=stuState(x);return `<button class="cmp-chip ${on?"on":""}" data-cmptog="${x.sid}">${av(x.name)}<span><b>${esc(x.name)}${botTag(x)}</b><small>${esc(x.pc||"")} · ${st[1]}</small></span></button>`}).join(""):`<span class="hint">还没有学生上线</span>`}</div>
+   <div class="card-b" style="padding-top:12px"><div class="cmp-pick">${joined.length?joined.map(x=>{const on=S.cmp.includes(x.sid),st=stuState(x);return `<button class="cmp-chip ${on?"on":""}" data-cmptog="${x.sid}">${av(x.name)}<span><b>${esc(x.name)}${botTag(x)}</b><small>${x.pc&&x.pc!==x.name?esc(x.pc)+" · ":""} ${st[1]}</small></span></button>`}).join(""):`<span class="hint">还没有学生上线</span>`}</div>
    ${joined.length>2?`<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><span class="hint" style="align-self:center">快捷选择：</span><button class="btn sm" data-cmpquick="extreme">课后分最高 vs 最低</button><button class="btn sm" data-cmpquick="warn">有预警的学生</button><button class="btn sm" data-cmpquick="fixed">一次通过 vs 订正后通过</button></div>`:""}</div></div>`;
   if(S.cmp.length<2)return pick+`<div class="card done-card"><p>选择 2–4 名学生后，这里并排显示他们的成绩、出错口径、答题板、建议原文和大屏。</p></div>`;
   if(ds.length<S.cmp.length)return pick+`<div class="card done-card"><p>加载中…</p></div>`;
@@ -2596,7 +2596,7 @@ function renderTCmpBody(){
   ];
   const best=(get,dir)=>{const vs=ds.map(get).filter(v=>typeof v==="number");if(vs.length<2||new Set(vs).size<2)return null;return dir==="high"?Math.max(...vs):Math.min(...vs)};
   return pick+`<div class="card"><div class="card-h sep"><h3>对比结果</h3><span class="sp"></span><span class="hint">绿色 = 该项最好；全部为程序记录的数据</span></div>
-   <div class="tbl-wrap"><table class="cmp-tbl"><thead><tr><th></th>${ds.map(d=>`<th><span class="name">${av(d.name)}${esc(d.name)}</span>${botTag(d)}<div class="hint" style="font-weight:400">${esc(d.pc||"")} · ${d.no||""}</div></th>`).join("")}</tr></thead><tbody>
+   <div class="tbl-wrap"><table class="cmp-tbl"><thead><tr><th></th>${ds.map(d=>`<th><span class="name">${av(d.name)}${esc(d.name)}</span>${botTag(d)}<div class="hint" style="font-weight:400">${d.pc&&d.pc!==d.name?esc(d.pc)+" · ":""}${d.no||""}</div></th>`).join("")}</tr></thead><tbody>
     ${rows.map(r=>{const b=r[2]?best(r[1],r[2]):null;return `<tr><th>${r[0]}</th>${ds.map(d=>{const v=r[1](d);return `<td class="${b!=null&&v===b?"cmp-best":""}">${r[3]?r[3](v):esc(String(v))}</td>`}).join("")}</tr>`}).join("")}
     <tr><th>管理建议原文</th>${ds.map(d=>`<td class="cmp-adv">${d.answers&&d.answers.adv?esc(d.answers.adv):`<span class="hint">未作答</span>`}</td>`).join("")}</tr>
     <tr><th>大屏</th>${ds.map(d=>`<td>${d.last_vid?`<iframe class="cmp-frame" src="/api/versions/${d.last_vid}/dashboard.html" title="${esc(d.name)} 的大屏"></iframe><a class="btn sm" target="_blank" href="/api/versions/${d.last_vid}/dashboard.html" style="margin-top:6px">新窗口打开</a>`:`<span class="hint">未生成</span>`}</td>`).join("")}</tr>
@@ -2631,9 +2631,9 @@ function renderTWarnBody(){
       <td><input type="checkbox" class="warn-on" data-wcode="${x.code}" ${val(x,"on")?"checked":""}></td></tr>`).join("")}
    </tbody></table></div></div>
 
-  <div class="card"><div class="card-h sep"><h3>学生风险排行</h3><span class="sp"></span><span class="hint">按风险分从高到低 · 点姓名看档案</span></div>
-   <div class="tbl-wrap"><table><thead><tr><th>学生</th><th>机位</th><th>综合风险</th><th class="r">风险分</th><th>触发的指标</th><th>当前阶段</th></tr></thead><tbody>
-    ${st.length?st.map(x=>`<tr class="clickrow" data-tstu="${x.sid}"><td style="white-space:nowrap"><span class="name">${av(x.name)}${esc(x.name)}${botTag(x)}</span></td><td>${esc(x.pc)}</td><td>${riskTag(x.risk)}</td><td class="r num"><b>${x.risk_score}</b></td>
+  <div class="card"><div class="card-h sep"><h3>学生风险排行</h3><span class="sp"></span><span class="hint">按风险分从高到低 · 点机位号看档案</span></div>
+   <div class="tbl-wrap"><table><thead><tr><th>机位号</th><th>学号</th><th>综合风险</th><th class="r">风险分</th><th>触发的指标</th><th>当前阶段</th></tr></thead><tbody>
+    ${st.length?st.map(x=>`<tr class="clickrow" data-tstu="${x.sid}"><td style="white-space:nowrap"><span class="name">${av(x.name)}${esc(x.name)}${botTag(x)}</span></td><td class="num hint">${esc(x.no||"—")}</td><td>${riskTag(x.risk)}</td><td class="r num"><b>${x.risk_score}</b></td>
       <td>${x.warn_codes.length?T.alerts.filter(a=>a.sid===x.sid).map(a=>`<span class="lv sm ${a.level}" title="${esc(a.detail)}">${a.code} ${a.title}</span>`).join(" "):`<span class="hint">无</span>`}</td><td>${x.step_name}</td></tr>`).join(""):`<tr><td colspan="6" class="hint" style="text-align:center;padding:18px">还没有学生上线</td></tr>`}
    </tbody></table></div></div>`;
 }
@@ -2675,12 +2675,12 @@ function renderTStuListBody(){
   if(curSum&&!d&&!TD_PENDING.has(curSum.sid)){TD_PENDING.add(curSum.sid);setTimeout(()=>loadTD(curSum.sid).finally(()=>TD_PENDING.delete(curSum.sid)),0)}
   return `<div class="fbar">
    <select id="stuFilterSel"><option value="all" ${S.stuFilter==="all"?"selected":""}>全部学生（${all.length}人）</option><option value="done" ${S.stuFilter==="done"?"selected":""}>已提交作品</option><option value="warn" ${S.stuFilter==="warn"?"selected":""}>存在异常或预警</option><option value="absent" ${S.stuFilter==="absent"?"selected":""}>未上线</option></select>
-   <div class="search-box">${ic("search",13)}<input type="search" id="stuKwIn" value="${esc(S.stuKw)}" placeholder="搜索姓名、学号或机位…"></div>
+   <div class="search-box">${ic("search",13)}<input type="search" id="stuKwIn" value="${esc(S.stuKw)}" placeholder="搜索机位号或学号…"></div>
    <span class="sp"></span><span class="hint">已上线 ${T.joined} 人 · 匹配 ${list.length} / ${all.length} 人</span>
   </div>
   <div class="split rev">
-   <div class="card"><div class="tbl-wrap" style="max-height:540px;overflow-y:auto"><table><thead><tr><th>学生</th><th>机位</th><th>阶段</th><th class="r">大屏</th><th class="r">答题板</th><th>状态</th></tr></thead><tbody>
-    ${list.map(x=>{const [c,t]=stuState(x);return `<tr class="${x.sid?"clickrow":""} ${curSum&&x.sid===curSum.sid?"sel":""}" ${x.sid?`data-tstusel="${x.sid}"`:""} style="${x.sid?"":"opacity:.55"}"><td><span class="name">${av(x.name)}${esc(x.name)}${botTag(x)}</span></td><td class="num hint">${esc(x.pc||"—")}</td><td>${x.step_name}</td><td class="r num">${x.versions?"v"+x.versions:"—"}</td><td class="r num" style="font-weight:700">${x.board==null?"—":x.board+"/11"}</td><td><span class="st-dot ${c}"><i></i>${t}</span></td></tr>`}).join("")}
+   <div class="card"><div class="tbl-wrap" style="max-height:540px;overflow-y:auto"><table><thead><tr><th>机位号</th><th>学号</th><th>阶段</th><th class="r">大屏</th><th class="r">答题板</th><th>状态</th></tr></thead><tbody>
+    ${list.map(x=>{const [c,t]=stuState(x);return `<tr class="${x.sid?"clickrow":""} ${curSum&&x.sid===curSum.sid?"sel":""}" ${x.sid?`data-tstusel="${x.sid}"`:""} style="${x.sid?"":"opacity:.55"}"><td><span class="name">${av(x.name)}${esc(x.name)}${botTag(x)}</span></td><td class="num hint">${esc(x.no||"—")}</td><td>${x.step_name}</td><td class="r num">${x.versions?"v"+x.versions:"—"}</td><td class="r num" style="font-weight:700">${x.board==null?"—":x.board+"/11"}</td><td><span class="st-dot ${c}"><i></i>${t}</span></td></tr>`}).join("")}
    </tbody></table></div></div>
    <div class="card sticky">
     <div class="card-h sep"><h3>个人诊断档案</h3><span class="sp"></span>${curSum?`<span class="tag b">${esc(curSum.pc||"—")}</span>`:""}</div>
@@ -2788,8 +2788,8 @@ V["t-set"]=()=>{
     ${aiRulesCard(false)}
     <div class="card"><div class="card-h sep" style="flex-wrap:wrap;gap:8px"><h3>企业导师与岗位标准</h3>${M?`<span class="tag m">已设置 · ${esc(M.time||"")}</span>`:`<span class="tag">未设置</span>`}<span class="sp"></span>${M?`<button class="btn sm" id="menDel">清除</button>`:""}<button class="btn sm pri" id="menSave">保存</button></div>
      <div class="card-b set-form">
-      <p class="hint" style="margin:0">填写合作企业的真实导师与制度要求。学生提交答题板第 5 题后，平台按“关键词”判断建议是否覆盖每条标准，并以导师名义展示点评；不填写则不显示导师点评。</p>
-      <div class="set-3"><label>导师姓名<input class="inp" id="menName" value="${esc(ed.name)}" placeholder="如：王建国"></label><label>职务<input class="inp" id="menTitle" value="${esc(ed.title)}" placeholder="如：采购财务主管"></label><label>所在企业<input class="inp" id="menOrg" value="${esc(ed.org)}" placeholder="合作企业全称"></label></div>
+      <p class="hint" style="margin:0">填写合作企业导师的职务与制度要求（不填姓名）。学生提交答题板第 5 题后，平台按“关键词”判断建议是否覆盖每条标准，并以企业导师身份展示点评；不填写则不显示导师点评。</p>
+      <div class="set-3"><label>职务<input class="inp" id="menTitle" value="${esc(ed.title)}" placeholder="如：采购财务主管"></label><label>所在企业<input class="inp" id="menOrg" value="${esc(ed.org)}" placeholder="合作企业全称"></label></div>
       ${ed.standards.map((x,i)=>`<div class="set-std"><b>${i+1}</b><input class="inp" data-men="text" data-i="${i}" value="${esc(x.text)}" placeholder="岗位标准，如：合格率低于 99.6% 的物料须约谈供应商并加严抽检"><input class="inp" data-men="source" data-i="${i}" value="${esc(x.source)}" placeholder="依据，如：企业《采购质量管理规范》"><input class="inp" data-men="keywords" data-i="${i}" value="${esc(x.keywords)}" placeholder="关键词，用顿号分隔：抽检、约谈、整改"><button class="btn sm" data-mendel="${i}" title="删除这条">${ic("x",12)}</button></div>`).join("")}
       <div><button class="btn sm" id="menAdd">${ic("plus",12)}加一条标准</button></div>
      </div></div>
@@ -2811,7 +2811,7 @@ V["t-set"]=()=>{
     </div></div>
     <div class="card"><div class="card-h sep"><h3>平台数据</h3><span class="sp"></span><button class="btn sm" id="sysRefresh">${ic("pulse",12)}刷新</button></div><div class="card-b set-list">
      ${!D?`<span class="hint">读取中…</span>`:[
-       ["当前班级",esc((S.roster&&S.roster.class)||"—")+" · "+D.roster+" 人 · "+(D.roster_custom?"老师导入名单":"示例名单，请导入本班名单")+(S.roster&&S.roster.classes&&S.roster.classes.length>1?"（共 "+S.roster.classes.length+" 个班）":""),"#t-stu"],
+       ["当前班级",esc((S.roster&&S.roster.class)||"—")+" · "+D.roster+" 个机位"+"（按机位签到，不收集姓名）"+(S.roster&&S.roster.classes&&S.roster.classes.length>1?"（共 "+S.roster.classes.length+" 个班）":""),"#t-stu"],
        ["实训数据包",D.case_custom?"老师上传的本班数据包":"内置案例","#t-res"],
        ["企业导师",D.mentor?"已设置":"未设置",""],
        ["教学要闻 / 通知公告",D.notices+" 条","#t-portal"],
@@ -3096,8 +3096,8 @@ function stepSim(){
   return `<div class="sim-wrap">
    <div class="card"><div class="card-h sep"><h3>推演参数</h3><span class="sp"></span><button class="btn sm" data-simpreset="0">恢复基准</button></div><div class="card-b" style="padding-top:12px">
      <div class="sim-presets">${Object.entries(SIM_PRESETS).map(([k,v])=>`<button class="chip" data-simpreset="${k}">${v[0]}</button>`).join("")}</div>
-     ${ctl("price","全品类采购单价变动",-10,10,1,"%","模拟集采降价或原材料涨价")}
-     ${ctl("rev",C().last+" 年营业收入变动",-15,15,1,"%","模拟市场波动对营收的影响")}
+     ${ctl("price","全品类采购单价变动",-10,10,1,"%","假设集采降价或原材料涨价")}
+     ${ctl("rev",C().last+" 年营业收入变动",-15,15,1,"%","假设市场波动对营收的影响")}
      ${ctl("cut","第一大采购省份断供比例",0,100,10,"%","断供部分转向其他地区供应商")}
      ${ctl("prem","转单溢价",0,15,1,"%","临时转单通常需要支付更高价格")}
      ${ctl("qual",K.minPass.name+" 质量合格率",98.5,99.99,0.01,"%","按本数据实际合格率为基准")}
@@ -3124,7 +3124,7 @@ function updateSim(){
 }
 function mentorHTML(){
   const M=S.bdFB&&S.bdFB.mentor;if(!M)return "";
-  return `<div class="mentor"><div class="mentor-h">${av(M.name)}<div><b>${M.title}</b><small>${M.org} · 按企业岗位标准点评你的建议</small></div><span class="sp"></span><span class="card-score ${M.hit>=2?"mint":""}">${M.hit}<small>/ ${M.standards.length} 项</small></span></div>
+  return `<div class="mentor"><div class="mentor-h">${av(M.org)}<div><b>${esc(M.title)}</b><small>${M.org} · 按企业岗位标准点评你的建议</small></div><span class="sp"></span><span class="card-score ${M.hit>=2?"mint":""}">${M.hit}<small>/ ${M.standards.length} 项</small></span></div>
    <ul>${M.standards.map(x=>`<li class="${x.hit?"y":""}"><span class="ix">${x.hit?"✓":"·"}</span><span>${x.text}<em>${x.source}${x.hit?" · 你的建议已覆盖":" · 建议补充"}</em></span></li>`).join("")}</ul>
    <div class="hint" style="padding:0 12px 10px">${M.hit>=2?"建议有数据、有依据，接近企业实际做法。":"试着把上面的岗位标准和大屏数据结合起来，再完善第 5 题。"}</div></div>`;
 }
@@ -3488,7 +3488,7 @@ function bind(){
     if(!confirm("重置 "+pc+"？\n只清空这台机器上的实训记录，其他学生不受影响。该机器上的学生端会在几秒内自动刷新、从第一步重新开始。"))return;
     try{const r=await fetch("/api/teacher/demo-seat/reset",{method:"POST"});const j=await r.json();if(!r.ok)throw new Error(j.detail||"重置失败");
       toast(j.removed?pc+" 已重置，学生端几秒内自动刷新":pc+" 上还没有学生记录，可以直接开始");pollT(true)}catch(e){toast(e.message)}};
-  if($("#demoClassBtn"))$("#demoClassBtn").onclick=async()=>{const r=await fetch("/api/teacher/demo",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({seconds:90})});const j=await r.json();toast("模拟课堂已开始："+j.bots+" 名模拟学生约 "+j.seconds+" 秒内完成实训");pollT(true)};
+  if($("#demoClassBtn"))$("#demoClassBtn").onclick=async()=>{const r=await fetch("/api/teacher/demo",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({seconds:90})});const j=await r.json();toast("课堂数据生成中："+j.bots+" 个机位约 "+j.seconds+" 秒内完成实训");pollT(true)};
   if($("#resetClassBtn"))$("#resetClassBtn").onclick=async()=>{if(!confirm("清空全部学生会话？（包括真实学生，不可恢复）"))return;await fetch("/api/teacher/reset",{method:"POST"});S.tSel=null;Object.keys(TD).forEach(k=>delete TD[k]);S.reminded={};toast("课堂已清空");pollT(true)};
   document.querySelectorAll("[data-kbtog]").forEach(b=>b.onclick=async()=>{const on=b.dataset.on!=="1";await fetch("/api/kb/"+b.dataset.kbtog+"/toggle",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({on})});S.kbData=undefined;toast(on?"已启用，学生提问时会检索":"已暂停，不再参与检索");render()});
   if($("#kbGo")){const go=async()=>{S.kbQ=$("#kbQ").value.trim();if(!S.kbQ)return;S.kbSearch=await fetch("/api/kb/search?q="+encodeURIComponent(S.kbQ)).then(r=>r.json());render()};$("#kbGo").onclick=go;$("#kbQ").onkeydown=e=>{if(e.key==="Enter")go()}}
@@ -3497,7 +3497,7 @@ function bind(){
     $("#fsClose").onclick=()=>{el.hidden=true;el.innerHTML=""}});
   if($("#modRefresh"))$("#modRefresh").onclick=()=>{S.modData=undefined;render()};
   /* 管理中心 */
-  const menRead=()=>{const ed={name:$("#menName").value,title:$("#menTitle").value,org:$("#menOrg").value,standards:[]};
+  const menRead=()=>{const ed={name:"",title:$("#menTitle").value,org:$("#menOrg").value,standards:[]};
     document.querySelectorAll("[data-men]").forEach(x=>{const i=+x.dataset.i;ed.standards[i]=ed.standards[i]||{text:"",source:"",keywords:""};ed.standards[i][x.dataset.men]=x.value});return ed};
   if($("#menAdd"))$("#menAdd").onclick=()=>{const ed=menRead();ed.standards.push({text:"",source:"",keywords:""});S.menEdit=ed;render()};
   document.querySelectorAll("[data-mendel]").forEach(b=>b.onclick=()=>{const ed=menRead();ed.standards.splice(+b.dataset.mendel,1);if(!ed.standards.length)ed.standards.push({text:"",source:"",keywords:""});S.menEdit=ed;render()});
@@ -3514,7 +3514,7 @@ function bind(){
   document.querySelectorAll("[data-cls]").forEach(b=>b.onclick=()=>{const a=b.dataset.cls,cur=S.roster.class;
     if(a==="create"){const n=prompt("新班级名称（例如 2502班）：");if(n&&n.trim())classAct("create",n.trim())}
     else if(a==="rename"){const n=prompt("把「"+cur+"」改名为：",cur);if(n&&n.trim()&&n.trim()!==cur)classAct("rename",cur,n.trim())}
-    else if(a==="delete"){if(confirm("删除「"+cur+"」？只删除这个班的名单，本节课已签到学生的数据也将不再显示。"))classAct("delete",cur)}});
+    else if(a==="delete"){if(confirm("删除「"+cur+"」？本节课已签到学生的数据也将不再显示。"))classAct("delete",cur)}});
   if($("#rosterBtn")){$("#rosterBtn").onclick=()=>$("#rosterFile").click();$("#rosterFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;const fd=new FormData();fd.append("file",f);
     try{const r=await fetch("/api/teacher/roster",{method:"POST",body:fd});const j=await r.json();if(!r.ok)throw new Error(j.detail||"导入失败");toast("已导入 "+j.students.length+" 名学生");loadRoster();pollT&&pollT()}catch(err){toast(err.message)}}}
   if($("#rosterReset"))$("#rosterReset").onclick=async()=>{if(!confirm("恢复为示例名单？"))return;await fetch("/api/teacher/roster",{method:"DELETE"});toast("已恢复示例名单");loadRoster()};

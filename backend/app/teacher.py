@@ -53,7 +53,7 @@ def summary(s: store.Session, now: float | None = None) -> dict:
         "copy": round(s.copy_sim * 100) if s.copy_sim * 100 >= warning.CONFIG["I2"]["yellow"] else 0,
         "submitted": s.submitted,
         "overall": (s.overall or {}).get("score"),
-        "online": now - s.last_seen <= config.ONLINE_SECONDS,
+        "online": s.bot or now - s.last_seen <= config.ONLINE_SECONDS,
         "last_action": last["text"] if last else "", "last_time": _hm(last["ts"]) if last else "",
         "last_vid": vs[-1].id if vs else None,
         "pre": s.quiz["pre"]["score"] if s.quiz.get("pre") else None,

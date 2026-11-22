@@ -82,14 +82,14 @@ def test_remind_inbox():
 def test_demo_class_runs_real_pipeline():
     c.post("/api/teacher/reset")
     r = c.post("/api/teacher/demo", json={"seconds": 3}).json()
-    assert r["bots"] == 28          # 演示机位留空
+    assert r["bots"] == 29          # 演示机位留空
     deadline = time.time() + 15
     while time.time() < deadline:
         ov = c.get("/api/teacher/overview").json()
         if ov["stats"]["submitted"] >= 8 and ov["stats"]["integrity"] >= 2:
             break
         time.sleep(0.5)
-    assert ov["bots"] == 28 and ov["stats"]["submitted"] >= 8 and ov["stats"]["integrity"] >= 2
+    assert ov["bots"] == 29 and ov["stats"]["submitted"] >= 8 and ov["stats"]["integrity"] >= 2
     assert all(x["bot"] for x in ov["students"] if x["sid"])
     c.post("/api/teacher/reset")
     assert store.all_sessions() == []

@@ -21,7 +21,7 @@ def test_sessions_survive_restart(tmp_path, monkeypatch):
     store._sessions.clear()                          # 模拟重启：内存清空
     assert c.get(f"/api/versions/{vid}/dashboard.html").status_code == 404
     with TestClient(app) as c:
-        assert store.get(sid) and store.get(sid).name == "王子涵"
+        assert store.get(sid) and store.get(sid).name == "01号机"
         r = c.get(f"/api/versions/{vid}/dashboard.html")
         assert r.status_code == 200 and "<html" in r.text.lower()
         assert c.get("/api/versions/nope/dashboard.html").status_code == 404

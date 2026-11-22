@@ -35,7 +35,7 @@ def test_indicator_system_and_peer_copy():
     peer = [x for x in ov["alerts"] if x["code"] == "I3"]
     assert {x["sid"] for x in peer} == {a, b} and all(x["level"] == "red" for x in peer)
     eb = next(x for x in peer if x["sid"] == b)["evidence"]
-    assert eb["peer_name"] == "王子涵" and eb["first"] == "peer" and any(seg[1] for seg in eb["a"])
+    assert eb["peer_name"] == "01号机" and eb["first"] == "peer" and any(seg[1] for seg in eb["a"])
     a2 = next(x for x in ov["alerts"] if x["sid"] == d and x["code"] == "A2")
     assert a2["value"] < 9
     stu = {x["sid"]: x for x in ov["students"] if x["sid"]}

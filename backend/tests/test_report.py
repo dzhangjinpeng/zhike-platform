@@ -49,7 +49,7 @@ def test_class_report_and_export():
     wb = load_workbook(io.BytesIO(c.get("/api/teacher/report.xlsx").content))
     assert wb.sheetnames == ["全班成绩", "班级概况", "答题板明细", "整体分析结论", "四维评价", "计分规则"]
     assert wb["答题板明细"]["A2"].value == name and wb["答题板明细"]["L2"].value == GOOD["devMat"]
-    assert wb["全班成绩"]["B2"].value == name and wb["全班成绩"]["E2"].value == 99.6
+    assert wb["全班成绩"]["B2"].value == name and wb["全班成绩"]["D2"].value == 99.6
     c.post("/api/teacher/reset")
 
 

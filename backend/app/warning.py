@@ -211,7 +211,7 @@ def evaluate(sessions: list[store.Session], step_of, step_names, err_labels_of, 
             if o:
                 mine, theirs = _grade_ts(s) or 0, _grade_ts(o) or 0
                 order = "对方先作答" if theirs < mine else "本人先作答"
-                detail["I3"] = f"与 {o.name}（{o.pc}）的管理建议雷同 {vals['I3']}%，{order}"
+                detail["I3"] = f"与 {o.name if o.name == o.pc or not o.pc else o.pc}的管理建议雷同 {vals['I3']}%，{order}"
                 ev["I3"] = {"type": "diff", "label_a": f"{s.name} 的管理建议", "label_b": f"{o.name} 的管理建议",
                             "peer_sid": o.id, "peer_name": o.name, "first": "peer" if theirs < mine else "self",
                             **segments(adv, _adv(o))}

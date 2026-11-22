@@ -1,4 +1,8 @@
+import os
+
 import pytest
+
+os.environ["ZHIKE_AUTO_CLASS"] = "0"
 
 from app import course, kb, mentor
 

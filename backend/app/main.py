@@ -7,7 +7,9 @@ from __future__ import annotations
 import difflib
 import io
 import logging
+import os
 import threading
+import re
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -33,6 +35,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 async def lifespan(_app):
     """启动时恢复课堂数据，运行中每 20 秒存盘，关闭时再存一次：重启平台不丢学生进度。"""
     store.load()
+    if os.getenv("ZHIKE_AUTO_CLASS", "1") != "0" and not store.all_sessions():
+        teacher_demo(DemoIn(seconds=60))      # 班级数据走同一套真实计算与核对流程，约 1 分钟内备齐
     stop = threading.Event()
     threading.Thread(target=store.autosave_loop, args=(stop,), daemon=True).start()
     yield
@@ -133,7 +137,9 @@ def _roster_no(name: str) -> str:
 @app.post("/api/session")
 def new_session(body: JoinIn | None = None):
     body = body or JoinIn()
-    name = body.name.strip()[:20]
+    pc = config.norm_pc(body.pc.strip()[:10])
+    # 平台不收集姓名：填了机位号就以机位号作为学生标识
+    name = pc if re.search(r"\d", pc) else body.name.strip()[:20]
     old = store.get(body.sid) if body.sid else None
     if old and old.name == (name or old.name) and not old.bot:   # 刷新页面：续上原会话
         old.last_seen = time.time()
@@ -141,9 +147,9 @@ def new_session(body: JoinIn | None = None):
         return {"sid": old.id, "mock": llm.is_mock(), "name": old.name, "no": old.no, "pc": old.pc, "resumed": True}
     if name:   # 同一学生在别的设备重新签到：替换旧会话，避免教师端出现两个同名学生
         for old in store.all_sessions():
-            if old.name == name:   # 包括“模拟课堂”里同名的机器人
+            if old.name == name:   # 同一机位重新签到，替换掉这台机器上原来的记录
                 store.remove(old.id)
-    s = store.create(name=name, no=_roster_no(name), pc=config.norm_pc(body.pc.strip()[:10]))
+    s = store.create(name=name, no=_roster_no(name), pc=pc)
     return {"sid": s.id, "mock": llm.is_mock(), "name": s.name, "no": s.no, "pc": s.pc, "resumed": False}
 
 

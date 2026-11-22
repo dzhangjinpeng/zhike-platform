@@ -25,3 +25,9 @@ def test_reset_only_demo_seat():
     assert store.get(a) is None and store.get(b) is not None
     assert c.get(f"/api/inbox?sid={a}").status_code == 404        # 学生端据此自动刷新重来
     assert c.get("/api/teacher/overview").json()["demo_pc"] == seat
+
+
+def test_join_by_seat_no_name():
+    """平台不收集姓名：填了机位号就以机位号作为标识"""
+    j = c.post("/api/session", json={"name": "某某", "pc": "7"}).json()
+    assert j["name"] == j["pc"] == "07号机"

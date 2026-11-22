@@ -2,7 +2,7 @@
 
 用途：录屏或试讲前让教师端有一个班的数据。机器人调用的就是学生端同一套函数
 （清洗、计算、核对、推演、判分），只是强制规则模式，不消耗大模型额度。
-教师端会标注“模拟”，避免把演示数据当成真实学情。
+教师端按机位号显示，演示机位留给老师现场操作。
 """
 from __future__ import annotations
 
@@ -204,9 +204,8 @@ def _bot(i: int, name: str, gen: int, T: float, api: dict) -> None:
                 break
     except Exception:   # noqa: BLE001  机器人出错只记日志，不影响课堂
         log.exception("demo bot %s failed", name)
-    # 保持在线心跳，直到演示停止或 20 分钟
-    end = time.time() + 1200
-    while _gen == gen and time.time() < end:
+    # 保持在线心跳，直到这批数据被清掉
+    while _gen == gen and store.get(s.id):
         s.last_seen = time.time()
         time.sleep(4)
 
@@ -220,8 +219,8 @@ def start(seconds: int, api: dict) -> dict:
         _used.clear()
     names = config.ROSTER["students"]
     taken = {s.name for s in store.all_sessions()}
-    seat = config.demo_pc()      # 演示机位留给老师现场操作，模拟学生不占
-    bots = [(i, n) for i, n in enumerate(names) if i > 0 and n not in taken and f"{i + 1:02d}号机" != seat]
+    seat = config.demo_pc()      # 演示机位留给老师现场操作，不生成数据
+    bots = [(i, n) for i, n in enumerate(names) if n not in taken and f"{i + 1:02d}号机" != seat]
     T = max(3, min(int(seconds), 600))
     for i, n in bots:
         threading.Thread(target=_bot, args=(i, n, gen, T, api), daemon=True).start()
