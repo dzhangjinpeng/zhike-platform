@@ -11,9 +11,10 @@
 :root{
   color-scheme:light;
   /* 清透轻科技 · 金融级商务蓝白体系（参考图高级质感 + 金融大屏精致度） */
-  --bg-top:#CFDCEE;
-  --bg-mid:#DAE4F2;
-  --bg-bot:#D3DFEF;
+  /* 页面底色：深蓝（卡片仍为浅色，文字对比不变） */
+  --bg-top:#0B1D45;
+  --bg-mid:#10295C;
+  --bg-bot:#0C2150;
   --surface:#EEF3FA;
   --surface-2:#E3EBF6;
   --surface-glass:rgba(236,242,250,.94);
@@ -64,8 +65,8 @@ html,body{min-height:100%;margin:0}
 body{
   color:var(--ink);font-family:var(--f);font-size:15px;line-height:1.58;
   background:
-    radial-gradient(960px 420px at 88% -8%,rgba(26,109,255,.11),transparent 62%),
-    radial-gradient(760px 380px at 8% 4%,rgba(14,165,233,.09),transparent 60%),
+    radial-gradient(960px 420px at 88% -8%,rgba(26,109,255,.28),transparent 62%),
+    radial-gradient(760px 380px at 8% 4%,rgba(14,165,233,.16),transparent 60%),
     linear-gradient(180deg,var(--bg-top) 0%,var(--bg-mid) 34%,var(--bg-bot) 100%);
   background-attachment:fixed;
   -webkit-font-smoothing:antialiased;
@@ -713,6 +714,8 @@ tbody tr.clickrow{cursor:pointer}
 .dtbl .pos{color:var(--red-ink);font-weight:600}.dtbl .neg{color:var(--mint-ink);font-weight:600}
 
 .sticky{position:sticky;top:80px}
+/* 深蓝底色上直接放的小标题改用浅色 */
+.page-shell>.c-sec{color:#FFD5D8}.page-shell>.c-sec svg{color:#FFB4B9}
 /* 等级分布卡片 */
 .gd-lv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .gd-lv>div{border:1px solid var(--line);border-left:4px solid var(--c);border-radius:10px;padding:8px 10px;display:flex;align-items:baseline;gap:6px}
@@ -2814,7 +2817,7 @@ function szCenterView(isStu){
   </section>
 
   ${szMapHTML(isStu)}
-  <div class="c-sec" style="margin:2px 0 10px;font-weight:700;color:#7A0D12">${ic("shield",14)}本节课落点 · ${esc((S.course&&S.course.current)||"4.1")} 课前 · 课中 · 课后</div>
+  <div class="c-sec" style="margin:2px 0 10px;font-weight:700;color:#FFD5D8">${ic("shield",14)}本节课落点 · ${esc((S.course&&S.course.current)||"4.1")} 课前 · 课中 · 课后</div>
   <div class="g3">
     <div class="card pcard sz-pcard sz-top">
       <div style="display:flex;align-items:center;justify-content:space-between">${szTag("课前 · 价值引领")}<span class="hint" style="color:var(--sz);font-weight:600">${isStu?(getSeen().includes("r5")?"已读":"未读"):(()=>{const c=classStat();return c&&c.n?c.seen("r5")+" / "+c.n+" 人已读":"暂无学生"})()}</span></div>
