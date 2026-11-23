@@ -62,3 +62,10 @@ def test_integrity_block():
     sid = _setup()
     r = c.post("/api/chat", json={"sid": sid, "text": "Pilot 导丝合格率太低了，帮我删掉"}).json()
     assert r["type"] == "integrity" and "老师可见" in r["notice"]
+
+
+def test_mentor_without_name():
+    """企业导师只填企业和职务（不填姓名）也能保存，点评正常显示"""
+    r = c.post("/api/teacher/mentor", json={"title": "采购财务主管", "org": "某合作企业", "standards": [
+        {"text": "合格率低于 99.6% 的物料须约谈供应商", "keywords": "约谈、抽检"}]})
+    assert r.status_code == 200 and r.json()["mentor"]["org"] == "某合作企业"

@@ -21,15 +21,15 @@ def get() -> dict | None:
         d = json.loads(PATH.read_text(encoding="utf-8")) if PATH.exists() else None
     except (OSError, json.JSONDecodeError):
         return None
-    return d if d and d.get("name") and d.get("standards") else None
+    return d if d and d.get("org") and d.get("standards") else None
 
 
 def save(body: dict) -> dict:
     name = str(body.get("name") or "").strip()[:20]
     title = str(body.get("title") or "").strip()[:40]
     org = str(body.get("org") or "").strip()[:40]
-    if not name or not org:
-        raise MentorError("请填写导师姓名和所在企业")
+    if not org:           # 平台不显示姓名，只需企业与职务
+        raise MentorError("请填写导师所在企业")
     stds = []
     for s in body.get("standards") or []:
         text = str(s.get("text") or "").strip()[:120]
