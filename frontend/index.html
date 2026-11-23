@@ -1380,7 +1380,7 @@ function openMonitorWhy(){const el=$("#fs");el.hidden=false;
      ${R("照抄 AI / 同学雷同","提交的文字和 AI 回答、其他同学的文字做相似度比对，可点「看证据」查看重合片段")}
      ${R("资料阅读","学生在资源中心打开过哪份资料")}
     </tbody></table>
-    <div class="note">${ic("shield",15)}<span><b>不截屏、不开摄像头、不装监控软件。</b>学生在平台以外做的事（别的软件、手机）这里看不到。机位图的颜色由平台内的进度决定；「导入机房监控图/视频」只是老师手动放一张图或一段视频做展示。</span></div>
+    <div class="note">${ic("shield",15)}<span><b>不截屏、不开摄像头、不装监控软件。</b>学生在平台以外做的事（别的软件、手机）这里看不到。机位图的颜色由平台内的进度决定。</span></div>
    </div></div>`;
   $("#fsClose").onclick=()=>{el.hidden=true;el.innerHTML=""}}
 function noticeList(kind){
@@ -2146,13 +2146,13 @@ function caseCard(isStu){
   const kinds={detail:"采购明细",buy:"年度采购额",rev:"营业收入"};
   return `<div class="card" style="margin-bottom:14px">
    <div class="card-h sep" style="flex-wrap:wrap;gap:8px"><h3 style="white-space:nowrap">本班实训数据包</h3>
-    <span class="tag ${c.custom?"b":""}" style="margin-left:8px">${c.custom?"老师上传 · "+esc(c.time||""):"内置示例"}</span>
+    <span class="tag ${c.custom?"b":""}" style="margin-left:8px">${c.custom?"老师上传 · "+esc(c.time||""):"课程案例数据"}</span>
     <span class="sp"></span>
     ${isStu?`<span class="hint">学生端「调用资源中心数据」用的就是这份</span>`:`
     <input type="file" id="caseUpInput" multiple accept=".xlsx,.xls,.csv" style="display:none">
     <input class="inp" id="caseCompany" placeholder="企业名称（可留空，自动识别）" style="width:200px;max-width:100%;height:32px">
     <button class="btn pri" id="caseUpBtn">${ic("up",14)}上传本班数据（3 张表）</button>
-    ${c.custom?`<button class="btn" id="caseResetBtn">恢复内置示例</button>`:""}`}
+    ${c.custom?`<button class="btn" id="caseResetBtn">恢复默认案例数据</button>`:""}`}
    </div>
    <div class="card-b" style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">
     <div style="min-width:180px"><div class="hint">企业</div><b style="font-size:18.5px">${esc(c.company)}</b>
@@ -2169,20 +2169,19 @@ function resCenterView(isStu){
     <h1>资源中心（课前先学先练）</h1>
     <span class="ph-sub">案例视频、知识点预习、PPT 课件、数据集与课前思政读本</span>
     <span class="sp"></span>
-    <button class="btn" id="pickCaseVideoBtn">${ic("up",14)}导入本地案例视频 (.mp4)</button>
     <a class="btn pri" href="#${isStu?"s-pre":"t-stu"}">${isStu?"学完去做课前测":"查看全班课前测试结果"} ${ic("arrow",14)}</a>
   </div>
 
   <div class="g2">
     <div class="card">
-      <div class="card-h"><h3>课前案例视频</h3><span class="sp"></span>${vSrc?`<span class="st-dot ok"><i></i>${esc(vName||"已导入")}</span>`:`<span class="hint">支持导入老师本地 MP4 播放</span>`}</div>
+      <div class="card-h"><h3>课前案例视频</h3><span class="sp"></span>${vSrc?`<span class="st-dot ok"><i></i>${esc(vName||"已导入")}</span>`:`<span class="hint">暂无视频</span>`}</div>
       <div class="card-b">
         <div class="video-box">
           ${vSrc?`<video id="caseVideoEl" src="${vSrc}" controls playsinline preload="metadata"></video>`
           :`<div class="video-poster">
-              <button class="play-ring" id="pickCaseVideoBtn2" aria-label="导入播放视频">${ic("play",22)}</button>
+              <span class="play-ring" aria-hidden="true">${ic("play",22)}</span>
               <b style="font-size:18px">康佳医疗采购业务大数据分析案例</b>
-              <span style="font-size:14px;color:rgba(255,255,255,.88)">点击播放一键导入老师本地案例视频 (.mp4) 直接课堂演示</span>
+              <span style="font-size:14px;color:rgba(255,255,255,.88)">在资源中心上传「采购分析任务情境.mp4」后在这里播放</span>
             </div>`}
         </div>
         <div class="hint" style="margin-top:10px;font-size:13.5px">${cv&&!S.caseVideoUrl?"视频来自课程实训平台课程库（采购分析任务情境）。":S.caseVideoUrl?"正在播放老师本地导入的视频。":"可在资源中心上传文件名为“采购分析任务情境.mp4”的视频作为默认案例视频。"}</div>
@@ -2394,7 +2393,7 @@ V["t-stu"]=()=>`<div class="page-shell">
     ${S.stuTab==="live"||S.stuTab==="list"?`<button class="btn sm" id="resetSeatBtn" title="只清空演示机位上的记录，其他学生不受影响；该机器上的学生端几秒内自动刷新、从第一步重新开始">${ic("play",12)}重置演示机位${T&&T.demo_pc?"（"+T.demo_pc+"）":""}</button>`:""}
     
     ${S.stuTab==="sum"?`<a class="btn pri" href="/api/teacher/report.xlsx" download>${ic("file",14)}导出全班成绩单 Excel</a>`:""}
-    ${S.stuTab==="live"?`<button class="btn sm" id="pickLabMediaBtn">${ic("up",12)}导入机房监控图 / 视频</button>`:""}
+
   </div>
   ${S.stuTab==="pre"?renderTPreBody():S.stuTab==="post"?renderTPostBody():S.stuTab==="list"?renderTStuListBody():S.stuTab==="cmp"?renderTCmpBody():S.stuTab==="warn"?renderTWarnBody():S.stuTab==="sum"?renderTSumBody():renderTLiveBody()}
 </div>`;
@@ -2449,7 +2448,6 @@ function renderTLiveBody(){
       <span class="sp"></span>
       <span class="hint">更新于 ${T.now}</span>
       <button class="btn sm" id="monWhy">${ic("search",13)}数据从哪来</button>
-      ${S.labMediaUrl?`<button class="btn sm" id="resetLabMediaBtn">恢复默认机房图</button>`:""}
     </div>
     <div class="card-b" style="padding-top:14px">
       <div class="lab-split">
@@ -2912,11 +2910,6 @@ V["t-set"]=()=>{
        ["本节课签到学生",D.sessions+" 人","#t-stu"]
      ].map(([a,b,h])=>`<div class="set-li"><span>${a}</span><b>${b}</b>${h?`<a class="btn sm" href="${h}">管理</a>`:""}</div>`).join("")}
      <div class="set-li"><span>预警阈值</span><b>学情预警指标体系</b><a class="btn sm" href="#t-stu" id="goWarn">调整</a></div>
-     ${D&&D.kb_hits?`<div style="text-align:right"><button class="btn sm" id="kbHitReset">清零知识库命中统计</button></div>`:""}
-    </div></div>
-    <div class="card"><div class="card-h sep"><h3>课堂素材</h3><span class="sp"></span><span class="hint">只在本机浏览器展示</span></div><div class="card-b" style="display:flex;flex-direction:column;gap:12px;padding-top:12px">
-     <div class="dfile"><span class="fi" style="background:var(--brand-soft);color:var(--brand)">${ic("play",16)}</span><div style="flex:1"><b>课前案例视频 (.mp4)</b><div class="hint">${(resFilesLoad(),S.caseVideoUrl?esc(S.caseVideoName||"已导入本地视频"):(S.resFiles||[]).some(x=>x.filename==="采购分析任务情境.mp4")?"默认：4.1 采购分析 · 任务情境视频（课程库）":"未导入")}</div></div><button class="btn sm pri" id="pickCaseVideoBtn">${ic("up",12)}导入</button></div>
-     <div class="dfile"><span class="fi" style="background:var(--mint-soft);color:var(--mint-ink)">${ic("monitor",16)}</span><div style="flex:1"><b>机房实拍图 / 录屏</b><div class="hint">${S.labMediaUrl?esc(S.labMediaName||"已导入机房素材"):"未导入（监控页显示按真实进度着色的机位图）"}</div></div><button class="btn sm pri" id="pickLabMediaBtn">${ic("up",12)}导入</button></div>
     </div></div>
    </div>
   </div></div>`;
@@ -3638,7 +3631,7 @@ function bind(){
     const fd=new FormData();fs.forEach(f=>fd.append("files",f));fd.append("company",($("#caseCompany")||{}).value||"");
     toast("正在清洗校验…");try{const r=await fetch("/api/teacher/case",{method:"POST",body:fd});const j=await r.json();if(!r.ok)throw new Error(j.detail||"上传失败");
       S.caseT=j;toast("已换成 "+j.company+" "+j.first+"–"+j.last+" 的数据");render()}catch(err){toast("上传失败："+err.message)}e.target.value=""};
-  if($("#caseResetBtn"))$("#caseResetBtn").onclick=async()=>{try{const r=await fetch("/api/teacher/case",{method:"DELETE"});S.caseT=await r.json();toast("已恢复内置示例数据");render()}catch(e){toast("操作失败")}};
+  if($("#caseResetBtn"))$("#caseResetBtn").onclick=async()=>{try{const r=await fetch("/api/teacher/case",{method:"DELETE"});S.caseT=await r.json();toast("已恢复默认案例数据");render()}catch(e){toast("操作失败")}};
   if($("#pickCaseVideoBtn2"))$("#pickCaseVideoBtn2").onclick=()=>$("#caseVideoInput").click();
   if($("#pickLabMediaBtn"))$("#pickLabMediaBtn").onclick=()=>$("#labMediaInput").click();
   if($("#resetLabMediaBtn"))$("#resetLabMediaBtn").onclick=()=>{S.labMediaUrl="";S.labMediaName="";toast("已恢复默认实景机房图");render()};
