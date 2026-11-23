@@ -13,7 +13,7 @@ import statistics
 import time
 from datetime import datetime
 
-from . import store
+from . import config, store
 
 DIMS = [
     {"key": "progress", "name": "学习进度", "desc": "是否卡住、掉队、长时间不操作"},
@@ -175,7 +175,7 @@ def evaluate(sessions: list[store.Session], step_of, step_names, err_labels_of, 
             vals["P2"] = round((now - last_ts) / 60, 1)
             ts["P2"] = last_ts
             detail["P2"] = f"停留在「{step_names[stp]}」已 {vals['P2']:g} 分钟没有操作"
-        if median is not None and not s.submitted:
+        if median is not None and not s.submitted and s.pc != config.demo_pc():   # 演示机位是现场从头操作，不和全班比进度
             vals["P3"] = max(0, median - stp)
             ts["P3"] = last_ts
             detail["P3"] = f"当前在「{step_names[stp]}」，全班中位进度为「{step_names[int(median)]}」"

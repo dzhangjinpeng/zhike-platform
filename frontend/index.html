@@ -2426,7 +2426,7 @@ function seatMap(warnPcs){
   const seats=NAMES.map((n,i)=>{const pc=String(i+1).padStart(2,"0")+"号机",demo=T.demo_pc===pc;
     const x=byPc[pc]||(demo?null:byName[n])||{name:demo?"演示机位":n,pc};
     const warn=x.sid&&warnPcs.includes(x.pc);
-    const c=!x.sid||!x.online?"off":warn?"bad":x.submitted?"done":"on";
+    const c=!x.sid?"off":warn?"bad":x.submitted?"done":!x.online?"off":"on";   // 已提交的机位离线也保持点亮
     return `<div class="seat ${c}" ${x.sid?`data-tstu="${x.sid}"`:""} title="${esc(x.name)} · ${x.step_name||"未上线"}"><b>${esc((x.pc||"").replace("号机",""))}</b><span>${x.name!==x.pc?esc(x.name):""}</span><i>${x.sid?(warn?"预警":x.step_name.replace(/^[①-⑤]\s*/,"")):"未上线"}</i></div>`}).join("");
   return `<div class="seatmap">${seats}</div>`;
 }
