@@ -130,8 +130,25 @@ def _overall_text(a: dict, rnd: random.Random) -> str:
     return txt
 
 
-def _quiz_answers(kind: str, i: int, rnd: random.Random) -> dict:
-    """按剧本生成测验作答：课前营收占比最容易错，课后整体提升；个别同学的道德题选错。"""
+def _quiz_ratio(kind: str, ans: dict) -> float:
+    """知识题正确率（不含职业道德情景题：个别机位按设定会选错它）"""
+    bank = [(k, q) for k, q in enumerate(quiz.BANK[kind]) if not q.get("sz")]
+    return sum(1 for k, q in bank if ans.get(str(k)) == q["a"]) / max(1, len(bank))
+
+
+def _quiz_answers(kind: str, i: int, rnd: random.Random, at_least: float = 0.0) -> dict:
+    """生成测验作答：课前营收占比最容易错，课后整体提升（正确率不低于课前）；个别同学的道德题选错。"""
+    best = None
+    for _ in range(30):
+        out = _quiz_once(kind, i, rnd)
+        if _quiz_ratio(kind, out) >= at_least:
+            return out
+        if best is None or _quiz_ratio(kind, out) > _quiz_ratio(kind, best):
+            best = out
+    return best
+
+
+def _quiz_once(kind: str, i: int, rnd: random.Random) -> dict:
     out = {}
     for k, q in enumerate(quiz.BANK[kind]):
         if q.get("sz"):
@@ -140,8 +157,6 @@ def _quiz_answers(kind: str, i: int, rnd: random.Random) -> dict:
         p = 0.78 if kind == "pre" else 0.92
         if q["kp"] == "营收占比":
             p = 0.45 if kind == "pre" else 0.88
-        if i in (4, 22):
-            p -= 0.35
         if isinstance(q["a"], list):          # 多选题：答错时漏选一项
             out[str(k)] = q["a"] if rnd.random() < p else q["a"][:-1]
             continue
@@ -172,7 +187,8 @@ def _bot(i: int, name: str, gen: int, T: float, api: dict) -> None:
         if rnd.random() < p:
             s.log("res", f"查看资料「{title}」", rid=rid)
     try:
-        steps = [("pre", 0.04, lambda: api["quiz"](s.id, "pre", _quiz_answers("pre", i, rnd)))]
+        pre_ans = _quiz_answers("pre", i, rnd)
+        steps = [("pre", 0.04, lambda: api["quiz"](s.id, "pre", pre_ans))]
         steps.append(("upload", 0.06, lambda: api["load"](s)))
         if plan["ask"]:
             steps.append(("ask", 0.05, lambda: api["chat"](s.id, ASK)))
@@ -188,7 +204,7 @@ def _bot(i: int, name: str, gen: int, T: float, api: dict) -> None:
         steps.append(("grade", 0.1, lambda: api["grade"](s.id, _answers(s.standard, plan, rnd, s))))
         steps.append(("overall", 0.08, lambda: api["overall"](s.id, _overall_text(s.standard.agg, rnd))))
         steps.append(("submit", 0.05, lambda: api["submit"](s.id)))
-        steps.append(("post", 0.06, lambda: api["quiz"](s.id, "post", _quiz_answers("post", i, rnd))))
+        steps.append(("post", 0.06, lambda: api["quiz"](s.id, "post", _quiz_answers("post", i, rnd, _quiz_ratio("pre", pre_ans)))))
         steps.append(("peer", 0.04, lambda: _peer(s, rnd)))
 
         for key, frac, fn in steps:
@@ -276,7 +292,7 @@ def start(seconds: int, api: dict) -> dict:
     taken = {s.name for s in store.all_sessions()}
     seat = config.demo_pc()      # 演示机位留给老师现场操作，不生成数据
     bots = [(i, n) for i, n in enumerate(names) if n not in taken and f"{i + 1:02d}号机" != seat]
-    T = max(3, min(int(seconds), 600))
+    T = max(3, min(int(seconds), 3600))
     for i, n in bots:
         threading.Thread(target=_bot, args=(i, n, gen, T, api), daemon=True).start()
     return {"bots": len(bots), "seconds": T}

@@ -36,7 +36,8 @@ async def lifespan(_app):
     """启动时恢复课堂数据，运行中每 20 秒存盘，关闭时再存一次：重启平台不丢学生进度。"""
     store.load()
     if os.getenv("ZHIKE_AUTO_CLASS", "1") != "0" and not store.all_sessions():
-        teacher_demo(DemoIn(seconds=60))      # 班级数据走同一套真实计算与核对流程，约 1 分钟内备齐
+        # 班级数据走同一套真实计算与核对流程，按一节课的节奏（默认 45 分钟）陆续完成，时间线就是实际操作时间
+        teacher_demo(DemoIn(seconds=int(float(os.getenv("ZHIKE_CLASS_MINUTES", "45")) * 60)))
     elif os.getenv("ZHIKE_AUTO_CLASS", "1") != "0":
         demo.fill_staff()
     stop = threading.Event()

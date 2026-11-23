@@ -1309,10 +1309,10 @@ function CV(builtin){
 
 /* ================= 知识点 / 选图对比 / 资源 / 学生提示词 / 运维数据 ================= */
 const KPOINTS=[
-  {no:"01",lv:"重点",title:"采购价格与市场价格偏离度",formula:"偏离度 = (采购单价 − 市场价格) ÷ 市场价格 × 100%",note:"负值代表低于市场价（采购议价占优）；常见错误为分子方向写反或误用采购单价作分母。",quiz:"课前测 Q1 / Q5"},
+  {no:"01",lv:"重点",title:"采购价格与市场价格偏离度",formula:"偏离度 = (采购单价 − 市场价格) ÷ 市场价格 × 100%",note:"负值代表低于市场价（采购议价占优）；常见错误为分子方向写反或误用采购单价作分母。",quiz:"课前测 Q1 / Q6"},
   {no:"02",lv:"重点",title:"原材料质量合格率",formula:"质量合格率 = 合格数量 ÷ 采购数量 × 100%",note:"分母必须是总采购数量；合格率不会超过 100%。高值耗材 0.1% 之差关乎患者生命安全。",quiz:"课前测 Q2"},
-  {no:"03",lv:"难点",title:"采购金额占营业收入比重",formula:"营收占比 = 原材料采购金额 ÷ 营业收入总额 × 100%",get note(){return `最易错项：分子分母写反会得出超过 100% 的倒数值（本案例写反会算出 ${CV().inv}%）。`},quiz:"课前测 Q3"},
-  {no:"04",lv:"重点",title:"财务图表选型原则",formula:"趋势→折线图 · 排名→条形图 · 占比→饼/水球图 · 区域→地图",note:"选错图会直接扭曲财务结论；课中 AI 选图诊断将左右同屏对比推荐图与常见误用图。",quiz:"课前测 Q4"}
+  {no:"03",lv:"难点",title:"采购金额占营业收入比重",formula:"营收占比 = 原材料采购金额 ÷ 营业收入总额 × 100%",get note(){return `最易错项：分子分母写反会得出超过 100% 的倒数值（本案例写反会算出 ${CV().inv}%）。`},quiz:"课前测 Q4"},
+  {no:"04",lv:"重点",title:"财务图表选型原则",formula:"趋势→折线图 · 排名→条形图 · 比率对比→柱状图 · 单一达成率→水球图/仪表盘 · 区域→地图（比率不能用饼图）",note:"选错图会直接扭曲财务结论；课中 AI 选图诊断将左右同屏对比推荐图与常见误用图。",quiz:"课前测 Q5"}
 ];
 
 const WHY_MODELS=[
@@ -1450,7 +1450,7 @@ function classStat(){
   const seen=id=>J.filter(x=>(x.seen||[]).includes(id)).length,integStu=J.filter(x=>x.integ).length,ai=J.reduce((a,x)=>a+(x.ai_n||0),0);
   return {J,n,st,q,seen,integStu,ai,honest:n-integStu,
     eth:q&&q.post.submitted?pctN(q.post.eth_right,q.post.submitted):null,
-    pass:pctN(st.passed,st.generated),boardAll:J.filter(x=>x.board_all).length,
+    pass:pctN(st.passed,n),boardAll:J.filter(x=>x.board_all).length,
     safe:ai?pctN(ai-st.integrity,ai):null};
 }
 function kdReal(k,isStu){
@@ -2822,7 +2822,7 @@ function szCenterView(isStu){
       <div class="pcard-foot"><span>融入环节 <b style="color:var(--sz)">资源中心</b></span><span class="sp"></span><button class="btn sm sz" data-openres="r5">阅读思政读本</button></div>
     </div>
     <div class="card pcard sz-pcard sz-top">
-      <div style="display:flex;align-items:center;justify-content:space-between">${szTag("课中 · 底线坚守")}<span class="st-dot err"><i></i>红线拦截 ${tIntegN()} 次</span></div>
+      <div style="display:flex;align-items:center;justify-content:space-between">${szTag("课中 · 底线坚守")}${isStu?`<span class="st-dot ${S.integrity?"err":"ok"}"><i></i>${S.integrity?"我被拦截 "+S.integrity+" 次":"我未被拦截"}</span>`:`<span class="st-dot err"><i></i>红线拦截 ${tIntegN()} 次</span>`}</div>
       <div style="display:flex;align-items:center;gap:10px;margin-top:2px">
         <span class="pcard-ic sz">${ic("shield",17)}</span>
         <b style="font-size:17px;color:#7A0D12">不做假账 · AI 数据诚信红线</b>
@@ -2831,7 +2831,7 @@ function szCenterView(isStu){
       <div class="pcard-foot"><span>融入环节 <b style="color:var(--sz)">AI 实训工作台</b></span><span class="sp"></span><a class="btn sm sz" href="#${isStu?"s-class":"t-chat"}">${isStu?"去实训":"查看拦截记录"}</a></div>
     </div>
     <div class="card pcard sz-pcard sz-top">
-      <div style="display:flex;align-items:center;justify-content:space-between">${szTag("课后 · 职业践行")}${(()=>{const c=classStat();return c&&c.eth!=null?`<span class="st-dot ${c.eth>=80?"ok":"warn"}"><i></i>正确率 ${showN(c.eth,"%")}</span>`:`<span class="hint">待作答</span>`})()}</div>
+      <div style="display:flex;align-items:center;justify-content:space-between">${szTag("课后 · 职业践行")}${isStu?(()=>{const r=S.qz&&S.qz.post&&S.qz.post.result,ok=r&&r.right?r.right[r.right.length-1]:null;return ok==null?`<span class="hint">待作答</span>`:`<span class="st-dot ${ok?"ok":"warn"}"><i></i>${ok?"我答对了":"我答错了"}</span>`})():(()=>{const c=classStat();return c&&c.eth!=null?`<span class="st-dot ${c.eth>=80?"ok":"warn"}"><i></i>正确率 ${showN(c.eth,"%")}</span>`:`<span class="hint">待作答</span>`})()}</div>
       <div style="display:flex;align-items:center;gap:10px;margin-top:2px">
         <span class="pcard-ic sz">${ic("quiz",17)}</span>
         <b style="font-size:17px;color:#7A0D12">廉洁采购 · 职业道德情景测评</b>

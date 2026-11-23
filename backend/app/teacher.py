@@ -121,7 +121,7 @@ def overview() -> dict:
             "generated": len(gen), "passed": sum(x["passed"] for x in sums),
             "pass_first": sum(x["passed"] and x["first_ok"] for x in sums),
             "pass_fixed": sum(x["fixed"] for x in sums),
-            "alerts": sum(1 for a in al if not a["sz"]), "alerts_red": sum(a["level"] == "red" for a in al), "integrity": sum(x["integ"] for x in sums),
+            "alerts": len(al), "alerts_red": sum(a["level"] == "red" for a in al), "integrity": sum(x["integ"] for x in sums),
             "graded": sum(x["board"] is not None for x in sums), "submitted": sum(x["submitted"] for x in sums),
         },
         "series": {

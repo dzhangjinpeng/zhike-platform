@@ -15,6 +15,19 @@ class QuizError(ValueError):
     pass
 
 
+
+def _advice(s, weak: list[str]) -> str:
+    """按学生当前所处阶段给建议：还没做完就课中巡视；做完了看课后测是否还错同样的知识点"""
+    who = s.pc or "该生"
+    if not s.submitted:
+        return f"课中优先巡视 {who}，说明口径时重点提醒「{'、'.join(weak[:2])}」"
+    if not s.quiz.get("post"):
+        return f"{who} 已提交实训，提醒完成课后测，检验「{'、'.join(weak[:2])}」是否掌握"
+    still = [k for k in weak if k in _weak(s, "post")]
+    if still:
+        return f"{who} 课后测仍错「{'、'.join(still[:2])}」，课后单独补讲"
+    return f"{who} 课前薄弱的「{'、'.join(weak[:2])}」课后测已答对"
+
 def public(kind: str) -> dict:
     """发给学生端的题目：不含答案和解析。"""
     qs = BANK[kind]
@@ -118,7 +131,7 @@ def stats(sessions: list[store.Session], summaries: dict) -> dict:
         weak = _weak(s, "pre")
         focus.append({"sid": s.id, "name": s.name, "pc": s.pc, "bot": s.bot, "score": sc, "weak": weak,
                       "step_name": summaries[s.id]["step_name"],
-                      "advice": f"课中优先巡视 {s.pc or '该生'}，说明口径时重点提醒「{'、'.join(weak[:2])}」"})
+                      "advice": _advice(s, weak)})
 
     eth_q = next(i for i, q in enumerate(BANK["post"]) if q.get("sz"))
     eth = [0] * len(BANK["post"][eth_q]["o"])
