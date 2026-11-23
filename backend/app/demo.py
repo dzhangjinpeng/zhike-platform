@@ -258,11 +258,16 @@ def _bot(i: int, name: str, gen: int, T: float, api: dict) -> None:
             if not wait(frac) or s.live:   # 有人切换到这台机位接手了，就不再自动操作
                 return
             fn()
+            if key in _STEP_CN:
+                log.info("班级数据进度：%s 完成「%s」", s.pc, _STEP_CN[key])
             if key == plan["stop"]:
                 break
         if _gen == gen:
             with _staff_lock:
                 fill_staff()
+                _done.add(s.pc)
+                log.info("班级数据进度：%s 全部完成（%d/%d）%s", s.pc, len(_done), _total[0],
+                         "，班级数据已全部生成" if len(_done) >= _total[0] else "")
     except Exception:   # noqa: BLE001  机器人出错只记日志，不影响课堂
         log.exception("demo bot %s failed", name)
     # 保持在线心跳，直到这批数据被清掉
@@ -272,6 +277,9 @@ def _bot(i: int, name: str, gen: int, T: float, api: dict) -> None:
 
 
 _staff_lock = threading.Lock()
+_done: set = set()          # 本批已走完的机位，用于进度日志
+_total = [0]
+_STEP_CN = {"pre": "课前测", "upload": "上传数据", "version": "AI 生成大屏", "submit": "提交", "post": "课后测"}
 
 
 def fill_staff() -> int:
@@ -340,6 +348,9 @@ def start(seconds: int, api: dict) -> dict:
     seat = config.demo_pc()      # 演示机位留给老师现场操作，不生成数据
     bots = [(i, n) for i, n in enumerate(names) if n not in taken and f"{i + 1:02d}号机" != seat]
     T = max(3, min(int(seconds), 3600))
+    _done.clear()
+    _total[0] = len(bots)
+    log.info("班级数据开始生成：%d 台机位，约 %d 分钟完成（%s 留给现场演示）", len(bots), round(T / 60), seat)
     for i, n in bots:
         threading.Thread(target=_bot, args=(i, n, gen, T, api), daemon=True).start()
     return {"bots": len(bots), "seconds": T}
