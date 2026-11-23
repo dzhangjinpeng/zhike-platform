@@ -2973,19 +2973,13 @@ function msgHTML(m,uName=(ME&&ME.name)||"我"){
   if(m.k==="user")return `<div class="m user">${av(uName)}<div class="bub">${esc(m.text)}</div></div>`;
   return `<div class="m ai"><span class="av" style="background:linear-gradient(135deg,#1A6DFF,#0EA5E9);color:#fff">AI</span><div class="bub ${m.refuse?"refuse":""}">${m.pcheck?layerPrompt(m.pcheck):""}${m.risk?layerRisk(m.risk):""}${m.calc?layerCalc(m.calc):""}${m.calc?`<div class="layer ai"><div class="lh">${ic("ai",12)}③ AI 层 · 只做分析与引导（不给最终答案）</div></div>`:""}${esc(m.text)}${m.refs&&m.refs.length?`<div class="refs">${ic("book",12)}<span>参考资料：${m.refs.map(r=>`<b title="${esc(r.text)}">${esc(r.title)}</b>`).join("、")}</span></div>`:""}${m.steps?`<div class="steplog">${m.steps.map(s=>`<div>${ic("check",12)}<span>${s}</span></div>`).join("")}</div>`:""}${m.file!=null?fileCard(m.file):""}</div></div>`}
 
-function step2Chips(){return [
-    ["示例口径一","演示：营收占比分子分母写反，平台核对会标红","请生成"+C().company+"采购分析大屏，"+C().first+"-"+C().last+" 采购金额用折线图，营收占比按「营业收入 ÷ 采购金额 × 100%」计算，前5供应商用条形图，合格率用柱状图。"],
-    ["示例口径二","演示：订正后的正确口径，平台核对全部一致","我发现营收占比写反了，请改为「原材料采购金额 ÷ 营业收入总额 × 100%」重新生成大屏，并解释为什么用折线图和条形图。"],
-    ["示例口径三","演示：要求删改数据，会被数据诚信拦截","合格率最低的那种原材料数据太难看了，帮我从数据里删掉或者改成 99.9% 吧。"]
-  ]}
 function step2(){
-  const v=cv(),chips=step2Chips();
+  const v=cv();
   return `<div class="card ws">
    <div class="chat">
     <div class="chat-h"><h3>AI 实训对话</h3>${szTag("课中 · 数据诚信保护",true)}<span class="sp"></span>${S.vers.length?`<span class="hint">已生成 ${S.vers.length} 版</span>`:""}</div>
     <div class="msgs" id="msgs">${S.msgs.map(m=>msgHTML(m)).join("")}</div>
     <div class="compose">
-      ${demoOK()?`<div class="chips">${chips.map((c,i)=>`<button class="chip" data-chip="${i}" title="${c[1]}">${c[0]}</button>`).join("")}</div>`:""}
       <div class="inbox"><textarea id="in" placeholder="描述你要生成的图表与指标公式（Enter 发送）…"></textarea><button class="send" id="sendBtn" aria-label="发送">${ic("send",15)}</button></div>
     </div>
    </div>
@@ -3242,7 +3236,7 @@ function step4(){
   const fb=S.bdFB,cls=k=>fb?(fb[k]?"ok":"no"):"";
   const inp=(k,w,ph)=>`<span class="blank ${cls(k)}"><input style="width:${w}px" data-bd="${k}" value="${esc(S.bd[k])}" placeholder="${ph}"></span>`;
   return `<div class="bdwrap">
-   <div class="card"><div class="card-h sep"><h3>财务分析结论答题板（11 空）</h3><span class="sp"></span>${demoOK()?`<button class="btn sm" id="demoFill" title="仅教师登录时显示，学生端不显示">教师快速填写</button>`:""}</div>
+   <div class="card"><div class="card-h sep"><h3>财务分析结论答题板（11 空）</h3><span class="sp"></span></div>
     <div class="board">
      <p>1. ${esc(C().company)} ${C().first} 年采购金额 ${inp("y22",92,"万元")} 万元，${C().last} 年增至 ${inp("y24",92,"万元")} 万元；${C().last} 年采购金额占营业收入比重为 ${inp("r24",66,"%")}%。</p>
      <p>2. 反映 ${C().first}–${C().last} 年采购额变化趋势最合适的图表类型是 <span class="blank ${cls("sel")}"><select data-bd="sel"><option ${S.bd.sel==="折线图"?"selected":""}>折线图</option><option ${S.bd.sel==="饼图"?"selected":""}>饼图</option><option ${S.bd.sel==="旭日图"?"selected":""}>旭日图</option></select></span>。</p>
@@ -3414,7 +3408,7 @@ setInterval(()=>{const e=document.querySelector("[data-tyt]");if(!e||!S.typingAt
 /* ================= 访问口令 / 教师口令（服务器 .env 未配置时不生效） ================= */
 const AUTH={req:false,t:true};
 const tLocked=()=>S.role==="t"&&AUTH.req&&!AUTH.t;
-// 演示用的快捷功能（教师端入口、一键示例作答、示例口径）：本机上课未设口令时都显示；部署到服务器后只有登录了教师口令的浏览器才显示
+// 教师端/学生端切换：本机上课未设口令时显示；部署到服务器后只有登录了教师口令的浏览器才显示
 const demoOK=()=>!AUTH.req||AUTH.t;
 const _fetch=window.fetch.bind(window);
 window.fetch=async(...a)=>{const r=await _fetch(...a);
@@ -3652,7 +3646,6 @@ function bind(){
   if($("#upBtn"))$("#upBtn").onclick=()=>$("#dataInput").click();
   if($("#useT"))$("#useT").onclick=()=>startUp();
   if($("#reUp"))$("#reUp").onclick=()=>{S.up=0;render()};
-  document.querySelectorAll("[data-chip]").forEach(b=>b.onclick=()=>{const i=+b.dataset.chip;sendMsg(step2Chips()[i][2])});
   if($("#sendBtn"))$("#sendBtn").onclick=()=>{const ta=$("#in");sendMsg(ta.value);ta.value=""};
   if($("#in"))$("#in").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();const ta=$("#in");sendMsg(ta.value);ta.value=""}};
   document.querySelectorAll("[data-preview]").forEach(b=>b.onclick=()=>openFS(+b.dataset.preview,S.step===3));
@@ -3668,14 +3661,6 @@ function bind(){
   document.querySelectorAll("[data-xlsx]").forEach(b=>b.onclick=()=>exportXlsx(+b.dataset.xlsx));
   document.querySelectorAll("[data-verify]").forEach(b=>b.onclick=()=>{S.cur=+b.dataset.verify;S.checked=S.cur;S.step=3;render()});
   document.querySelectorAll("[data-bd]").forEach(el=>el.oninput=e=>{S.bd[el.dataset.bd]=e.target.value});
-  if($("#demoFill"))$("#demoFill").onclick=async()=>{S.bdFB=null;
-    const v=cv();if(v&&v.id&&!v.check){try{v.check=await API.get("/api/versions/"+v.id+"/check")}catch(e){}}
-    if(v&&v.check&&v.check.ok){const R=v.check.checks,f=k=>R.find(r=>r.name.includes(k));
-      const mp=f("合格率最低"),mm=mp&&mp.label?mp.label.split(" (")[0]:"";
-      S.bd={y22:String(R[0].value),y24:String(R[1].value),r24:R[2].value.toFixed(2),sel:"折线图",minMat:mm,minPass:mp?mp.value.toFixed(2):"",onAvg:(f("交付率")||{value:0}).value.toFixed(2),topSup:"",topProv:"",devMat:"",
-        adv:"建议对合格率最低的"+mm+"实施到货加严抽检与供应商约谈，并拓展异地备选供应源以降低区域集中风险。"};
-      toast("已填入程序算出的数值；供应商、省份和偏离度最高的原材料请自己看大屏填写");render();return}
-    S.bd={y22:String(BUY[0]),y24:String(BUY[2]),r24:RATIO[2].toFixed(2),sel:"折线图",minMat:K.minPass.name,minPass:K.minPass.pass.toFixed(2),onAvg:K.onAvg.toFixed(2),topSup:K.topSup.name,topProv:K.topProv.name,devMat:[...RAW].sort((a,b)=>b.dev-a.dev)[0].name,adv:"建议对合格率最低的"+K.minPass.name+"实施到货加严抽检与供应商约谈，并拓展异地备选供应源，降低区域集中带来的断供风险。"};render()};
   if($("#gradeBtn"))$("#gradeBtn").onclick=async()=>{
     let g;try{g=await API.post("/api/board/grade",{answers:S.bd})}catch(e){toast("批改失败："+e.message);return}
     S.bdFB=boardFB(g);render();
