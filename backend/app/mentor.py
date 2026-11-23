@@ -1,5 +1,5 @@
-"""企业导师与岗位标准：由老师在「管理中心」填写（合作企业的真实导师与制度），存 data/uploads/mentor.json。
-没填写时答题板不显示导师点评，不再使用任何示例导师。"""
+"""企业导师与岗位标准：老师在「管理中心」填写合作企业的导师与制度，存 data/uploads/mentor.json。
+没填写时使用 data/mentor_default.json：企业标为「课程案例企业」，岗位标准全部取自课程案例里的业务规则（不虚构具体人员）。"""
 from __future__ import annotations
 
 import json
@@ -9,6 +9,7 @@ from datetime import datetime
 from . import config
 
 PATH = config.SAMPLE.parent / "uploads" / "mentor.json"
+DEFAULT = config.SAMPLE.parent / "mentor_default.json"
 _lock = threading.Lock()
 
 
@@ -18,7 +19,8 @@ class MentorError(ValueError):
 
 def get() -> dict | None:
     try:
-        d = json.loads(PATH.read_text(encoding="utf-8")) if PATH.exists() else None
+        p = PATH if PATH.exists() else DEFAULT
+        d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
     except (OSError, json.JSONDecodeError):
         return None
     return d if d and d.get("org") and d.get("standards") else None

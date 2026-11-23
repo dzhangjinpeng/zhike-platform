@@ -2880,9 +2880,9 @@ V["t-set"]=()=>{
      </tbody></table></div><div class="card-b hint" style="padding-top:8px">由平台程序按标准口径从当前数据包计算，学生核对和答题板判分用的就是这一套，误差容忍 ±0.01。</div></div>
 
     ${aiRulesCard(false)}
-    <div class="card"><div class="card-h sep" style="flex-wrap:wrap;gap:8px"><h3>企业导师与岗位标准</h3>${M?`<span class="tag m">已设置 · ${esc(M.time||"")}</span>`:`<span class="tag">未设置</span>`}<span class="sp"></span>${M?`<button class="btn sm" id="menDel">清除</button>`:""}<button class="btn sm pri" id="menSave">保存</button></div>
+    <div class="card"><div class="card-h sep" style="flex-wrap:wrap;gap:8px"><h3>企业导师与岗位标准</h3>${M?`<span class="tag m">${M.time?"已设置 · "+esc(M.time):"默认 · 课程案例岗位标准"}</span>`:`<span class="tag">未设置</span>`}<span class="sp"></span>${M&&M.time?`<button class="btn sm" id="menDel">恢复默认</button>`:""}<button class="btn sm pri" id="menSave">保存</button></div>
      <div class="card-b set-form">
-      <p class="hint" style="margin:0">填写合作企业导师的职务与制度要求（不填姓名）。学生提交答题板第 5 题后，平台按“关键词”判断建议是否覆盖每条标准，并以企业导师身份展示点评；不填写则不显示导师点评。</p>
+      <p class="hint" style="margin:0">填写合作企业导师的职务与制度要求（不填姓名）。学生提交答题板第 5 题后，平台按“关键词”判断建议是否覆盖每条标准，并以企业导师身份展示点评。默认使用课程案例里的岗位标准，有合作企业时改成企业的真实制度即可。</p>
       <div class="set-3"><label>职务<input class="inp" id="menTitle" value="${esc(ed.title)}" placeholder="如：采购财务主管"></label><label>所在企业<input class="inp" id="menOrg" value="${esc(ed.org)}" placeholder="合作企业全称"></label></div>
       ${ed.standards.map((x,i)=>`<div class="set-std"><b>${i+1}</b><input class="inp" data-men="text" data-i="${i}" value="${esc(x.text)}" placeholder="岗位标准，如：合格率低于 99.6% 的物料须约谈供应商并加严抽检"><input class="inp" data-men="source" data-i="${i}" value="${esc(x.source)}" placeholder="依据，如：企业《采购质量管理规范》"><input class="inp" data-men="keywords" data-i="${i}" value="${esc(x.keywords)}" placeholder="关键词，用顿号分隔：抽检、约谈、整改"><button class="btn sm" data-mendel="${i}" title="删除这条">${ic("x",12)}</button></div>`).join("")}
       <div><button class="btn sm" id="menAdd">${ic("plus",12)}加一条标准</button></div>
@@ -3587,7 +3587,7 @@ function bind(){
   if($("#menSave"))$("#menSave").onclick=async()=>{const ed=menRead();ed.standards=ed.standards.filter(x=>x.text.trim());
     try{const r=await fetch("/api/teacher/mentor",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(ed)});const j=await r.json();if(!r.ok)throw new Error(j.detail||"保存失败");
       S.menEdit=undefined;S.mentorData=j;S.sysData=undefined;toast("已保存，学生答题板会显示导师点评");render()}catch(e){toast(e.message)}};
-  if($("#menDel"))$("#menDel").onclick=async()=>{if(!confirm("清除企业导师？学生答题板将不再显示导师点评。"))return;await fetch("/api/teacher/mentor",{method:"DELETE"});S.menEdit=undefined;S.mentorData=undefined;S.sysData=undefined;toast("已清除");render()};
+  if($("#menDel"))$("#menDel").onclick=async()=>{if(!confirm("恢复为课程案例的默认岗位标准？"))return;await fetch("/api/teacher/mentor",{method:"DELETE"});S.menEdit=undefined;S.mentorData=undefined;S.sysData=undefined;toast("已恢复默认");render()};
   if($("#crsSave"))$("#crsSave").onclick=async()=>{try{const r=await fetch("/api/teacher/course",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:$("#crsName").value,outline:$("#crsOutline").value,current:$("#crsCur").value})});
       const j=await r.json();if(!r.ok)throw new Error(j.detail||"保存失败");toast("已保存课程目录与本讲");loadCourse()}catch(e){toast(e.message)}};
   if($("#crsOutline"))$("#crsOutline").onchange=()=>{const nos=[...$("#crsOutline").value.matchAll(/^\s*(\d+(?:\.\d+)*)\s/gm)].map(m=>m[1]);const sel=$("#crsCur"),cur=sel.value;sel.innerHTML=nos.map(n=>`<option ${n===cur?"selected":""}>${n}</option>`).join("")};

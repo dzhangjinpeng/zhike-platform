@@ -48,7 +48,7 @@ def test_full_flow(tmp_path):
         "y22": "589922.19", "y24": "615672.34", "r24": "37.97", "sel": "折线图", "minMat": "Pilot 导丝", "minPass": "99.63",
         "topSup": "江西嘉华医疗有限责任公司", "topProv": "江西省", "devMat": "二尖瓣球囊扩张导管", "onAvg": "97.84", "adv": "建议对 Pilot 导丝加严到货抽检并约谈供应商，同时建立异地备选供应商。"}
     g = c.post("/api/board/grade", json={"sid": sid, "answers": answers}).json()
-    assert g["all"] and g["mentor"] is None          # 老师没设置企业导师时不显示导师点评
+    assert g["all"] and g["mentor"]["org"].endswith("（课程案例企业）") and g["mentor"]["hit"] >= 2   # 没设置时用课程案例的默认岗位标准
 
     r = c.post("/api/teacher/mentor", json={"name": "王", "title": "采购主管", "org": "某合作企业", "standards": [
         {"text": "合格率偏低须约谈供应商", "source": "企业制度", "keywords": "抽检、约谈"},
