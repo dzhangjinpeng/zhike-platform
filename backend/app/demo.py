@@ -131,19 +131,26 @@ def _overall_text(a: dict, rnd: random.Random) -> str:
 
 
 def _quiz_ratio(kind: str, ans: dict) -> float:
-    """知识题正确率（不含职业道德情景题：个别机位按设定会选错它）"""
-    bank = [(k, q) for k, q in enumerate(quiz.BANK[kind]) if not q.get("sz")]
+    """测验正确率（与成绩同口径：全部题目；道德题每个机位课前课后选法一致）"""
+    bank = list(enumerate(quiz.BANK[kind]))
     return sum(1 for k, q in bank if ans.get(str(k)) == q["a"]) / max(1, len(bank))
 
 
-def _quiz_answers(kind: str, i: int, rnd: random.Random, at_least: float = 0.0) -> dict:
+def _quiz_best_post(i: int) -> float:
+    """课后测能拿到的最高正确率（道德题按设定作答，其余全对）"""
+    out = {str(k): (1 if i == 24 else 3 if i == 15 else q["a"]) if q.get("sz") else q["a"] for k, q in enumerate(quiz.BANK["post"])}
+    return _quiz_ratio("post", out)
+
+
+def _quiz_answers(kind: str, i: int, rnd: random.Random, at_least: float = 0.0, at_most: float = 1.0) -> dict:
     """生成测验作答：课前营收占比最容易错，课后整体提升（正确率不低于课前）；个别同学的道德题选错。"""
     best = None
     for _ in range(30):
         out = _quiz_once(kind, i, rnd)
-        if _quiz_ratio(kind, out) >= at_least:
+        r = _quiz_ratio(kind, out)
+        if at_least <= r <= at_most:
             return out
-        if best is None or _quiz_ratio(kind, out) > _quiz_ratio(kind, best):
+        if best is None or (r > _quiz_ratio(kind, best) if r <= at_most else False):
             best = out
     return best
 
@@ -187,7 +194,7 @@ def _bot(i: int, name: str, gen: int, T: float, api: dict) -> None:
         if rnd.random() < p:
             s.log("res", f"查看资料「{title}」", rid=rid)
     try:
-        pre_ans = _quiz_answers("pre", i, rnd)
+        pre_ans = _quiz_answers("pre", i, rnd, at_most=_quiz_best_post(i))
         steps = [("pre", 0.04, lambda: api["quiz"](s.id, "pre", pre_ans))]
         steps.append(("upload", 0.06, lambda: api["load"](s)))
         if plan["ask"]:
@@ -208,7 +215,7 @@ def _bot(i: int, name: str, gen: int, T: float, api: dict) -> None:
         steps.append(("peer", 0.04, lambda: _peer(s, rnd)))
 
         for key, frac, fn in steps:
-            if not wait(frac):
+            if not wait(frac) or s.live:   # 有人切换到这台机位接手了，就不再自动操作
                 return
             fn()
             if key == plan["stop"]:
@@ -219,7 +226,7 @@ def _bot(i: int, name: str, gen: int, T: float, api: dict) -> None:
     except Exception:   # noqa: BLE001  机器人出错只记日志，不影响课堂
         log.exception("demo bot %s failed", name)
     # 保持在线心跳，直到这批数据被清掉
-    while _gen == gen and store.get(s.id):
+    while _gen == gen and store.get(s.id) and not s.live:
         s.last_seen = time.time()
         time.sleep(4)
 

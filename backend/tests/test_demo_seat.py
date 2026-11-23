@@ -33,14 +33,14 @@ def test_join_by_seat_no_name():
     assert j["name"] == j["pc"] == "07号机"
 
 
-def test_rejoin_same_seat_tells_old_page_replaced():
-    """同机位在另一个页面重新签到：旧页面收到 replaced，不会自动刷新去把新页面顶掉"""
+def test_rejoin_same_seat_resumes():
+    """切换/重新签到到已有机位：接上原来的记录，不新建、不删除"""
     a = c.post("/api/session", json={"pc": "12"}).json()["sid"]
-    b = c.post("/api/session", json={"pc": "12"}).json()["sid"]
-    assert a != b
-    r = c.get(f"/api/inbox?sid={a}")
-    assert r.status_code == 404 and r.json()["detail"] == "replaced"
-    assert c.get(f"/api/inbox?sid={b}").status_code == 200
+    j = c.post("/api/session", json={"pc": "12"}).json()
+    assert j["sid"] == a and j["resumed"]
+    assert c.get(f"/api/inbox?sid={a}").status_code == 200
+    assert sum(1 for x in store.all_sessions() if x.pc == "12号机") == 1
+    assert c.get("/api/seats").json()["12号机"]["submitted"] is False
     c.post("/api/teacher/demo-seat/reset")
     s = c.post("/api/session", json={"pc": config.demo_pc()}).json()["sid"]
     c.post("/api/teacher/demo-seat/reset")

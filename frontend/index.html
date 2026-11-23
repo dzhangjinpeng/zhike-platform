@@ -1136,6 +1136,9 @@ async function restoreState(){
     S.ov=st.overall||null;
     if(st.sim)S.sim=Object.assign({},S.sim,st.sim);
     S.submitted=st.submitted;S.step=st.step;
+    ["pre","post"].forEach(k=>{const r=st.quiz&&st.quiz[k];if(r){S[k+"Done"]=true;S[k+"Score"]=r.score;(r.answers||[]).forEach((a,i)=>S[k+"Q"][i]=a)}});
+    if(st.seen&&st.seen.length){try{const a=getSeen();st.seen.forEach(id=>{if(!a.includes(id))a.push(id)});localStorage.setItem(seenKey(),JSON.stringify(a))}catch(e){}}
+    if(st.quiz&&(st.quiz.pre||st.quiz.post))setTimeout(()=>{loadQuiz("pre");loadQuiz("post")},0);   // 取回完整题目与作答，供知识点图表使用
     if(st.step>1)toast("已恢复你的实训进度")}
   catch(e){}
 }
@@ -1159,10 +1162,11 @@ const normPc=v=>{const m=String(v||"").match(/\d+/);return m?String(+m[0]).padSt
 let ME=(()=>{try{const m=JSON.parse(localStorage.getItem("zk_me")||"null");if(!m)return null;const pc=normPc(m.pc||m.name);return pc?{...m,name:pc,pc}:null}catch(e){return null}})();
 function getSids(){try{return JSON.parse(localStorage.getItem("zk_sids")||"{}")}catch(e){return {}}}
 /* 切换学生：每个学生在本浏览器各自保留会话，切回来时续上进度 */
-function switchStudent(){const el=document.getElementById("fs"),sids=getSids(),cur=ME&&ME.name;
-  el.innerHTML=`<div class="fs-win modal" style="width:min(560px,100%)"><div class="fs-h"><b>切换机位</b><span class="hint" style="margin-left:8px">同一台电脑可切换不同机位，各自保留进度</span><span class="sp"></span><button class="btn sm" id="fsClose">${ic("x",14)}关闭</button></div>
+async function switchStudent(){const el=document.getElementById("fs"),cur=ME&&ME.name;
+  let P={};try{P=await API.get("/api/seats")}catch(e){}
+  el.innerHTML=`<div class="fs-win modal" style="width:min(560px,100%)"><div class="fs-h"><b>切换机位</b><span class="hint" style="margin-left:8px">切换后接着该机位已有的进度继续</span><span class="sp"></span><button class="btn sm" id="fsClose">${ic("x",14)}关闭</button></div>
    <div class="fs-b" style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
-    <div class="sw-grid">${NAMES.map(n=>`<button class="sw-btn ${n===cur?"on":""}" data-swpc="${n}"><b>${n}</b><small>${sids[n]?"有进度":"&nbsp;"}</small></button>`).join("")}</div>
+    <div class="sw-grid">${NAMES.map(n=>`<button class="sw-btn ${n===cur?"on":""}" data-swpc="${n}"><b>${n}</b><small${P[n]&&P[n].submitted?' style="color:var(--ok,#16A34A)"':""}>${P[n]?(P[n].submitted?"已提交":P[n].step?esc(P[n].step_name.replace(/^[①-⑥]\s*/,"")):"已签到"):"未签到"}</small></button>`).join("")}</div>
    </div></div>`;
   el.hidden=false;
   const go=pc=>{ME={name:pc,pc};try{localStorage.setItem("zk_me",JSON.stringify(ME))}catch(e){}location.reload()};

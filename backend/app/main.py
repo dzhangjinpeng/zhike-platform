@@ -144,16 +144,26 @@ def new_session(body: JoinIn | None = None):
     # 平台不收集姓名：填了机位号就以机位号作为学生标识
     name = pc if re.search(r"\d", pc) else body.name.strip()[:20]
     old = store.get(body.sid) if body.sid else None
-    if old and old.name == (name or old.name) and not old.bot:   # 刷新页面：续上原会话
+    if not (old and old.name == (name or old.name)):
+        old = next((x for x in store.all_sessions() if name and x.name == name), None)
+    if old:   # 刷新页面或切换到已有机位：接上这个机位原来的记录，不新建、不删除
         old.last_seen = time.time()
-        old.log("resume", "刷新页面，继续实训")
+        old.live = True            # 有人在这台机器上操作了，班级数据的自动步骤到此停下
+        old.log("resume", "刷新页面，继续实训" if old.id == body.sid else "切换到本机位，继续实训")
         return {"sid": old.id, "mock": llm.is_mock(), "name": old.name, "no": old.no, "pc": old.pc, "resumed": True}
-    if name:   # 同一学生在别的设备重新签到：替换旧会话，避免教师端出现两个同名学生
-        for old in store.all_sessions():
-            if old.name == name:   # 同一机位重新签到，替换掉这台机器上原来的记录
-                store.remove(old.id)
     s = store.create(name=name, no=_roster_no(name), pc=pc)
     return {"sid": s.id, "mock": llm.is_mock(), "name": s.name, "no": s.no, "pc": s.pc, "resumed": False}
+
+
+@app.get("/api/seats")
+def seats():
+    """切换机位弹窗用：当前班级每个机位走到了哪一步"""
+    out = {}
+    for s in store.all_sessions():
+        if s.pc:
+            k = teacher.step(s)
+            out[s.pc] = {"step": k, "step_name": teacher.STEP_NAMES[k], "submitted": bool(s.submitted)}
+    return out
 
 
 @app.get("/api/session/{sid}/state")
@@ -168,6 +178,8 @@ def session_state(sid: str):
         "msgs": s.msgs, "integrity": len(s.integrity),
         "answers": s.answers, "board": s.board, "submitted": s.submitted, "overall": s.overall,
         "sim": s.last_sim["scen"]["params"] if s.last_sim else None,
+        "quiz": {k: quiz.result(s, k) for k in ("pre", "post")},
+        "seen": sorted({e.get("rid") for e in s.events if e["kind"] == "res" and e.get("rid")}),
     }
 
 

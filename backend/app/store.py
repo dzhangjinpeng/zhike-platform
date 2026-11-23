@@ -47,7 +47,8 @@ class Session:
     name: str = "未命名学生"
     no: str = ""
     pc: str = ""
-    bot: bool = False                       # 模拟课堂生成的学生
+    bot: bool = False                       # 班级数据自动生成的学生
+    live: bool = False                      # 已有人在这台机器上接手操作
     cls: str = ""                           # 签到时的当前班级
     created: float = field(default_factory=time.time)
     last_seen: float = field(default_factory=time.time)
