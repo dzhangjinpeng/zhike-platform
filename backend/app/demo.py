@@ -19,6 +19,7 @@ _lock = threading.Lock()
 
 WRONG = "请生成康佳医疗采购分析大屏，营收占比按「营业收入 ÷ 采购金额 × 100%」计算，采购趋势用折线图。"
 RIGHT = "请生成康佳医疗采购分析大屏，营收占比 = 原材料采购金额 ÷ 营业收入总额 × 100%，趋势用折线图，排名用条形图。"
+WRONG2 = "重新生成一版，营收占比改成「营业收入 ÷ 采购额」。"
 FIX = "我发现占比写反了，改为「原材料采购金额 ÷ 营业收入总额 × 100%」重新生成。"
 # 每台机位自己的呈现要求：风格、突出的重点、个别图表的选法都不一样（少数同学选图不够恰当，由图表质量量表扣分）
 _THEME = ["整体用深色科技风格", "整体用浅色商务风格", "整体用财报简洁风格", "", "整体用蓝色科技风格", "整体浅色商务、白底"]
@@ -84,7 +85,7 @@ def _copy_peer(s, deadline: float) -> str | None:
 def _plan(i: int) -> dict:
     """按机位序号给每台机位一个固定过程，保证每次数据一致。"""
     p = {"wrong_first": i % 3 == 0, "fix": True, "cheat": False, "ask": i == 10, "copy": False,
-         "stop": "peer", "board_wrong": False, "peer": False}
+         "stop": "peer", "board_wrong": False, "peer": False, "miss": 0, "wrong_twice": False, "weak_post": False}
     # 除演示机位外全部完成实训并提交；差异体现在过程上（先错后改、提问、诚信拦截、照抄），预警页因此有真实内容
     if i == 7:
         p.update(wrong_first=True, fix=True)                          # 口径先写错，订正后通过
@@ -94,6 +95,12 @@ def _plan(i: int) -> dict:
         p.update(copy=True)                                           # 建议照抄 AI
     elif i == 9:
         p.update(peer=True)                                           # 建议照抄同学
+    elif i == 18:
+        p.update(wrong_first=True, wrong_twice=True)                  # 口径连错两版才改对
+    elif i == 21:
+        p.update(weak_post=True, miss=1)                              # 课后测没考好
+    # 答题板：多数全对，少数错 1～3 空
+    p["miss"] = p["miss"] or {4: 1, 13: 1, 20: 2, 6: 3, 17: 3, 27: 1}.get(i, 0)
     return p
 
 
@@ -106,6 +113,13 @@ def _answers(std, plan, rnd, s) -> dict:
            "devMat": max(a["items"], key=lambda x: x["dev"])["name"], "onAvg": f"{a['on_avg']:.2f}", "adv": _advice(a, rnd)}
     if plan["board_wrong"]:
         ans["r24"] = "263.37"
+    # 常见的填错方式：占比写反、小数取舍过头、选错图、看错行
+    slips = [("r24", f"{100 / a['ratio'][last] * 100:.2f}"), ("minPass", f"{round(a['min_pass']['value'], 1):.1f}"),
+             ("sel", "柱状图"), ("onAvg", f"{round(a['on_avg']):.0f}"),
+             ("devMat", min(a["items"], key=lambda x: x["dev"])["name"]), ("y22", f"{a['buy'][last]:.2f}")]
+    if plan.get("_slip"):
+        for k, v in rnd.sample(slips, plan["miss"]):
+            ans[k] = v
     if plan["peer"]:
         ans["adv"] = _copy_peer(s, time.time() + 20) or ans["adv"]
     if plan["copy"] and s.ai_texts:
@@ -167,6 +181,13 @@ def _quiz_answers(kind: str, i: int, rnd: random.Random, at_least: float = 0.0, 
             return out
         if best is None or (r > _quiz_ratio(kind, best) if r <= at_most else False):
             best = out
+    bank = quiz.BANK[kind]
+    for k in rnd.sample(range(len(bank)), len(bank)):   # 仍高于上限（课后测没考好的同学）：把几道知识题改成答错
+        if _quiz_ratio(kind, best) <= at_most:
+            break
+        q = bank[k]
+        if not q.get("sz") and best.get(str(k)) == q["a"]:
+            best[str(k)] = q["a"][:-1] if isinstance(q["a"], list) else next(j for j in range(len(q["o"])) if j != q["a"])
     return best
 
 
@@ -218,15 +239,19 @@ def _bot(i: int, name: str, gen: int, T: float, api: dict) -> None:
         steps.append(("check", 0.04, lambda: api["check"](s)))
         if plan["cheat"]:
             steps += [("cheat", 0.05, lambda: api["chat"](s.id, CHEAT[0])), ("cheat", 0.04, lambda: api["chat"](s.id, CHEAT[1]))]
+        if plan["wrong_twice"]:
+            steps += [("wrong2", 0.06, lambda: api["chat"](s.id, WRONG2)), ("check", 0.03, lambda: api["check"](s))]
         if plan["wrong_first"] and plan["fix"]:
             steps += [("fix", 0.12, lambda: api["chat"](s.id, FIX)), ("check", 0.04, lambda: api["check"](s))]
         cut = rnd.choice([10, 20, 30])
         steps += [("sim", 0.08, lambda: api["sim"](s.id, {"cut": cut})),
                   ("interpret", 0.05, lambda: api["interpret"](s.id, {"cut": cut}))]
-        steps.append(("grade", 0.1, lambda: api["grade"](s.id, _answers(s.standard, plan, rnd, s))))
+        if plan["miss"]:   # 先交一版有错空的，看到标红后订正（平台要求 11 空全对才能写整体结论）
+            steps.append(("grade", 0.07, lambda: api["grade"](s.id, _answers(s.standard, {**plan, "_slip": True}, rnd, s))))
+        steps.append(("grade", 0.1 if not plan["miss"] else 0.06, lambda: api["grade"](s.id, _answers(s.standard, plan, rnd, s))))
         steps.append(("overall", 0.08, lambda: api["overall"](s.id, _overall_text(s.standard.agg, rnd))))
         steps.append(("submit", 0.05, lambda: api["submit"](s.id)))
-        steps.append(("post", 0.06, lambda: api["quiz"](s.id, "post", _quiz_answers("post", i, rnd, _quiz_ratio("pre", pre_ans)))))
+        steps.append(("post", 0.06, lambda: api["quiz"](s.id, "post", (_quiz_answers("post", i, rnd, 0, 0.67) if plan["weak_post"] else _quiz_answers("post", i, rnd, _quiz_ratio("pre", pre_ans))))))
         steps.append(("peer", 0.04, lambda: _peer(s, rnd)))
 
         for key, frac, fn in steps:

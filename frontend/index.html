@@ -2680,7 +2680,7 @@ function renderTWarnBody(){
   return `
   <div class="card"><div class="card-h sep"><h3>学情预警指标体系</h3><span class="sp"></span><span class="hint">4 个维度 · 10 项指标 · 两级阈值 · 全部由程序按操作记录计算，不经过 AI</span></div>
    <div class="card-b"><div class="wd-grid">${W.dims.map(d=>`<div class="wd ${d.red_n?"red":d.yellow_n?"yellow":""}"><b>${d.name}</b><small>${d.desc}</small>
-     <div class="wd-n"><span><i class="dot red"></i>${d.red_n}</span><span><i class="dot yellow"></i>${d.yellow_n}</span><span class="hint">${d.students} 人</span></div></div>`).join("")}
+     <div class="wd-n"><span><i class="dot red"></i>${d.red_n}</span><span><i class="dot yellow"></i>${d.yellow_n}</span><span class="hint">${d.students?d.students+" 人":d.key==="progress"&&st.length&&st.every(x=>x.submitted)?"全班已提交":"无人触发"}</span></div></div>`).join("")}
      <div class="wd risk"><b>综合风险分布</b><small>${W.score_rule}</small>
       <div class="risk-bar">${[["high","高风险","#DC2626"],["mid","需关注","#F59E0B"],["ok","正常","#10B981"]].map(([k,n,c])=>rk[k]?`<i style="flex:${rk[k]};background:${c}" title="${n} ${rk[k]} 人"></i>`:"").join("")}</div>
       <div class="wd-n"><span style="color:#DC2626">高 ${rk.high}</span><span style="color:#B45309">关注 ${rk.mid}</span><span style="color:#047857">正常 ${rk.ok}</span></div></div>
