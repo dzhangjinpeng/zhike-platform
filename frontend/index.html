@@ -713,6 +713,22 @@ tbody tr.clickrow{cursor:pointer}
 .dtbl .pos{color:var(--red-ink);font-weight:600}.dtbl .neg{color:var(--mint-ink);font-weight:600}
 
 .sticky{position:sticky;top:80px}
+/* 等级分布卡片 */
+.gd-lv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.gd-lv>div{border:1px solid var(--line);border-left:4px solid var(--c);border-radius:10px;padding:8px 10px;display:flex;align-items:baseline;gap:6px}
+.gd-lv b{font-size:22px;color:var(--c)}.gd-lv span{font-size:13.5px;color:var(--ink-2)}.gd-lv small{margin-left:auto;color:var(--ink-3);font-size:12.5px}
+.gd-sec{font-size:13px;font-weight:700;color:var(--ink-2);margin:12px 0 6px}
+.gd-hist{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;height:110px;align-items:end}
+.gd-hist>div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:3px}
+.gd-hist i{display:block;width:70%;min-height:2px;border-radius:5px 5px 0 0}
+.gd-hist em{font-style:normal;font-size:12.5px;font-weight:700;color:var(--ink-2)}.gd-hist span{font-size:12px;color:var(--ink-3)}
+.gd-stat{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:13.5px;color:var(--ink-3)}.gd-stat b{color:var(--ink);font-size:15px}
+.gd-dims{display:flex;flex-direction:column;gap:6px}
+.gd-dim{display:grid;grid-template-columns:96px 1fr 44px 40px;align-items:center;gap:8px;font-size:13.5px;color:var(--ink-2)}
+.gd-dbar{height:8px;border-radius:99px;background:var(--line-2);overflow:hidden}.gd-dbar i{display:block;height:100%;border-radius:99px}
+.gd-dim b{text-align:right;color:var(--ink)}.gd-dim small{color:var(--ink-3)}
+@media (max-width:640px){.gd-lv{grid-template-columns:repeat(2,1fr)}}
+
 /* 两栏页面：较短的一栏随页面滚动停在顶部，避免下拉后一侧大片空白 */
 @media (min-width:1061px){.split>*,.split.rev>*,.c-wrap>*,.col2-set>*{position:sticky;top:80px}}
 .dash.nar .dash-g{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -2535,6 +2551,28 @@ function rubricCard(id,good,bad){const R=RUBRIC[id];if(!R)return "";
    </tbody></table></div></div>`;
 }
 
+/* 等级分布：等级人数与占比 + 分数段直方 + 统计量 + 四维评价均分 + 常见错误，全部由程序从成绩表汇总 */
+function gradeDistHTML(R,LV){
+  // 只统计已提交的同学：还在做的同学分数不完整，计入会拉低统计、出现 0 分
+  const done=R.rows.filter(x=>x.submitted&&x.total!=null),sc=done.map(x=>x.total).sort((a,b)=>a-b),n=sc.length;
+  if(!n)return `<div class="hint">还没有同学提交，提交后自动汇总。</div>`;
+  const dist={};done.forEach(x=>dist[x.level]=(dist[x.level]||0)+1);
+  const pct=k=>Math.round((dist[k]||0)/n*100);
+  const bar=["优秀","良好","合格","待提升"].filter(k=>dist[k]).map(k=>`<div title="${k} ${dist[k]} 人" style="flex:${dist[k]};background:${LV[k]};color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;min-width:64px;white-space:nowrap">${k} ${dist[k]}</div>`).join("");
+  const med=n%2?sc[(n-1)/2]:(sc[n/2-1]+sc[n/2])/2,mean=sc.reduce((a,b)=>a+b,0)/n,sd=Math.sqrt(sc.reduce((a,b)=>a+(b-mean)**2,0)/n);
+  const bands=[["<60",0,60],["60–69",60,70],["70–79",70,80],["80–89",80,90],["90–94",90,95],["95–100",95,101]].map(([t,lo,hi])=>[t,sc.filter(v=>v>=lo&&v<hi).length,lo]);
+  const mx=Math.max(...bands.map(b=>b[1]),1),col=lo=>lo>=90?LV["优秀"]:lo>=75?LV["良好"]:lo>=60?LV["合格"]:LV["待提升"];
+  const dims={};done.forEach(x=>(x.eval&&x.eval.dims||[]).forEach(d=>{if(d.done&&d.score!=null){(dims[d.key]=dims[d.key]||{name:d.name,v:[]}).v.push(d.score)}}));
+  const dimRow=Object.entries(dims).map(([k,d])=>{const a=d.v.reduce((x,y)=>x+y,0)/d.v.length;return `<div class="gd-dim"><span>${esc(d.name)}</span><div class="gd-dbar"><i style="width:${a}%;background:${EV_COLOR[k]||"var(--brand)"}"></i></div><b class="num">${a.toFixed(1)}</b><small>${d.v.length} 人</small></div>`}).join("");
+  return `<div class="gd-lv">${["优秀","良好","合格","待提升"].map(k=>`<div style="--c:${LV[k]}"><b class="num">${dist[k]||0}</b><span>${k}</span><small>${pct(k)}%</small></div>`).join("")}</div>
+   <div style="display:flex;height:30px;border-radius:8px;overflow:hidden;margin:10px 0 14px">${bar}</div>
+   <div class="gd-sec">分数段分布 <span class="hint" style="font-weight:400">按已提交 ${n} 人统计${R.joined>n?"，另有 "+(R.joined-n)+" 人进行中":""}</span></div>
+   <div class="gd-hist">${bands.map(([t,c,lo])=>`<div><em class="num">${c||""}</em><i style="height:${c/mx*100}%;background:${col(lo)}"></i><span>${t}</span></div>`).join("")}</div>
+   <div class="gd-stat"><span>平均 <b class="num">${mean.toFixed(1)}</b></span><span>中位数 <b class="num">${med.toFixed(1)}</b></span><span>最高 <b class="num">${sc[n-1]}</b></span><span>最低 <b class="num">${sc[0]}</b></span><span>标准差 <b class="num">${sd.toFixed(1)}</b></span></div>
+   ${dimRow?`<div class="gd-sec">四维评价均分</div><div class="gd-dims">${dimRow}</div>`:""}
+   <div class="gd-sec">最常见错误</div>
+   <div class="hint" style="font-size:14px;line-height:1.8">${R.errors.length?R.errors.map(e=>`<span class="tag" style="margin:0 6px 4px 0">${esc(e.name)} · ${e.count} 人</span>`).join(""):"本节课还没有出现口径错误记录。"}</div>`;
+}
 /* ================= 本节课总结（后端按公开计分规则计算，不经过 AI） ================= */
 function renderTSumBody(){
   if(!T)return tReady();
@@ -2543,7 +2581,6 @@ function renderTSumBody(){
   const LV={"优秀":"#0EA57A","良好":"#1A6DFF","合格":"#D97706","待提升":"#DC2626","缺勤":"#94A3B8"};
   const tile=(v,t,sub,c)=>`<div class="card" style="padding:16px 18px"><div class="hint" style="font-size:13.5px">${t}</div><div class="num" style="font-size:30px;font-weight:800;color:${c||"var(--ink)"};margin-top:4px">${v}</div><div class="hint" style="font-size:12.5px;margin-top:2px">${sub}</div></div>`;
   const tot=Object.values(R.dist).reduce((a,b)=>a+b,0)||1;
-  const bar=Object.entries(R.dist).filter(([,n])=>n).map(([k,n])=>`<div title="${k} ${n} 人" style="flex:${n};background:${LV[k]};color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;min-width:44px">${k} ${n}</div>`).join("");
   const cell=v=>v===undefined||v===null?`<span class="hint">—</span>`:v;
   return `
   ${R.joined?"":`<div class="note" style="margin-bottom:14px">${ic("monitor",15)}<span>还没有学生进入实训。学生陆续完成实训后，这里自动汇总成全班成绩。</span></div>`}
@@ -2557,8 +2594,7 @@ function renderTSumBody(){
   </div>
   <div class="g2">
    <div class="card"><div class="card-h sep"><h3>等级分布</h3><span class="sp"></span><span class="hint">90 优秀 · 75 良好 · 60 合格</span></div><div class="card-b">
-    <div style="display:flex;height:38px;border-radius:9px;overflow:hidden;margin:6px 0 14px">${bar}</div>
-    <div class="hint" style="font-size:14px;line-height:1.8">${R.errors.length?"最常见错误："+R.errors.map(e=>`<b style="color:var(--ink)">${esc(e.name)}</b> ${e.count} 人`).join("，"):"本节课还没有出现口径错误记录。"}</div>
+    ${gradeDistHTML(R,LV)}
    </div></div>
    <div class="card"><div class="card-h sep"><h3>计分规则 · 对应课程任务评价表</h3><span class="sp"></span><span class="tag">程序计算 · 不经过 AI</span></div><div class="card-b"><table class="clog"><tbody>
     ${R.rules.map(r=>`<tr><td style="font-weight:600;min-width:120px">${r.name}</td><td class="r num" style="white-space:nowrap">${r.pts} 分</td><td>${r.how}</td></tr>`).join("")}

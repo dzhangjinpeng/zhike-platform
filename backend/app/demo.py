@@ -197,12 +197,72 @@ def _bot(i: int, name: str, gen: int, T: float, api: dict) -> None:
             fn()
             if key == plan["stop"]:
                 break
+        if _gen == gen:
+            with _staff_lock:
+                fill_staff()
     except Exception:   # noqa: BLE001  机器人出错只记日志，不影响课堂
         log.exception("demo bot %s failed", name)
     # 保持在线心跳，直到这批数据被清掉
     while _gen == gen and store.get(s.id):
         s.last_seen = time.time()
         time.sleep(4)
+
+
+_staff_lock = threading.Lock()
+
+
+def fill_staff() -> int:
+    """给已提交、还没有教师/企业导师评分的班级数据补上评分。
+
+    分数与评语都从该机位的实际记录推出来：综合成绩打底，口径是否一次写对、诚信拦截、
+    建议与 AI 回复的相似度会加减分；企业导师分按管理建议覆盖了几条岗位标准来定（没设置导师就不打）。
+    老师之后在学生档案里改分会直接覆盖。返回补了几条。"""
+    from . import evaluation, mentor, report   # 避免循环导入
+    m = mentor.get()
+    rows = {r["sid"]: r for r in report.class_report()["rows"] if r.get("sid")}
+    n = 0
+    for s in store.all_sessions():
+        r = rows.get(s.id)
+        if not s.bot or not s.submitted or not r or r.get("total") is None:
+            continue
+        ev = evaluation._ev(s)
+        rnd = random.Random(s.pc)
+        if "teacher" not in ev:
+            v, why = float(r["total"]), []
+            wrong_first = any(not x.ok for x in s.versions[:1])
+            if wrong_first:
+                v -= 3
+                why.append("营收占比口径第一次写错，看到平台标红后能自己订正")
+            else:
+                why.append("口径一次写对，计算思路清楚")
+            if s.integrity:
+                v -= 8
+                why.append(f"有 {len(s.integrity)} 次要求 AI 删改数据被拦截，数据诚信意识要加强")
+            if s.copy_sim >= 0.6:
+                v -= 6
+                why.append("管理建议与 AI 回复高度相似，要写出自己的判断")
+            ov = s.overall or {}
+            if ov and ov.get("score", 0) >= 6:
+                why.append("整体结论六个维度都写到了，且有数据支撑")
+            elif ov:
+                why.append("整体结论还有维度没写到")
+            v = max(60.0, min(98.0, v + rnd.uniform(-2, 2)))
+            evaluation.staff_submit(s, "teacher", round(v), "；".join(why) + "。")
+            n += 1
+        if m and "mentor" not in ev:
+            rv = mentor.review(str((s.answers or {}).get("adv", ""))) or {"hit": 0, "standards": []}
+            tot = max(1, len(rv["standards"]))
+            v = 72 + 24 * rv["hit"] / tot + rnd.uniform(-2, 2)
+            if rv["hit"] == tot:
+                c = f"管理建议覆盖了全部 {tot} 条岗位标准，措施具体、可执行。"
+            elif rv["hit"]:
+                miss = "；".join(x["text"] for x in rv["standards"] if not x["hit"])[:60]
+                c = f"管理建议覆盖了 {rv['hit']}/{tot} 条岗位标准，还可以补充：{miss}。"
+            else:
+                c = "管理建议没有对应到企业岗位标准，建议结合企业制度提出具体措施。"
+            evaluation.staff_submit(s, "mentor", round(min(98.0, v)), c)
+            n += 1
+    return n
 
 
 def start(seconds: int, api: dict) -> dict:

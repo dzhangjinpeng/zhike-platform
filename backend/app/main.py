@@ -37,6 +37,8 @@ async def lifespan(_app):
     store.load()
     if os.getenv("ZHIKE_AUTO_CLASS", "1") != "0" and not store.all_sessions():
         teacher_demo(DemoIn(seconds=60))      # 班级数据走同一套真实计算与核对流程，约 1 分钟内备齐
+    elif os.getenv("ZHIKE_AUTO_CLASS", "1") != "0":
+        demo.fill_staff()
     stop = threading.Event()
     threading.Thread(target=store.autosave_loop, args=(stop,), daemon=True).start()
     yield
@@ -893,7 +895,9 @@ def mentor_get():
 @app.post("/api/teacher/mentor")
 def mentor_set(body: dict):
     try:
-        return {"mentor": mentor.save(body)}
+        m = mentor.save(body)
+        demo.fill_staff()
+        return {"mentor": m}
     except mentor.MentorError as e:
         raise HTTPException(400, str(e)) from e
 
