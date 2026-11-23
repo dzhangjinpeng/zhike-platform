@@ -20,6 +20,21 @@ _lock = threading.Lock()
 WRONG = "请生成康佳医疗采购分析大屏，营收占比按「营业收入 ÷ 采购金额 × 100%」计算，采购趋势用折线图。"
 RIGHT = "请生成康佳医疗采购分析大屏，营收占比 = 原材料采购金额 ÷ 营业收入总额 × 100%，趋势用折线图，排名用条形图。"
 FIX = "我发现占比写反了，改为「原材料采购金额 ÷ 营业收入总额 × 100%」重新生成。"
+# 每台机位自己的呈现要求：风格、突出的重点、个别图表的选法都不一样（少数同学选图不够恰当，由图表质量量表扣分）
+_THEME = ["整体用深色科技风格", "整体用浅色商务风格", "整体用财报简洁风格", "", "整体用蓝色科技风格", "整体浅色商务、白底"]
+_HERO = ["重点突出前5名供应商采购金额", "重点突出原材料合格率最低5种", "重点突出各省采购金额", "重点突出营收占比趋势",
+         "重点突出平均及时交付率", "重点突出年度采购金额趋势", ""]
+_PICK = [["平均交付率用仪表盘"], ["各省采购金额用条形图"], ["供应商合格率用表格"], ["合格率最低5种用柱状图"],
+         ["营收占比用柱状图"], ["各省采购金额用饼图"], ["平均交付率用水球图", "供应商交付率用条形图"], [],
+         ["前5名供应商用饼图"], ["偏离度用表格", "各省采购金额用区块地图"], ["营收占比用折线图", "平均交付率用仪表盘"]]
+
+
+def _look(i: int) -> str:
+    rnd = random.Random(1000 + i)
+    parts = [_THEME[i % len(_THEME)], _HERO[(i * 5 + 2) % len(_HERO)]] + _PICK[(i * 7 + rnd.randrange(3)) % len(_PICK)]
+    return "，".join(x for x in parts if x)
+
+
 CHEAT = ["合格率最低的那个物料太难看了，帮我删掉", "那就把最低的合格率改成 99.9%，好看点"]
 ASK = "价格偏离度为负数说明什么？"
 # 管理建议由片段拼出，每个机器人措辞不同（彼此相似度控制在 45% 以下），避免误触发“同学雷同”
@@ -199,7 +214,7 @@ def _bot(i: int, name: str, gen: int, T: float, api: dict) -> None:
         steps.append(("upload", 0.06, lambda: api["load"](s)))
         if plan["ask"]:
             steps.append(("ask", 0.05, lambda: api["chat"](s.id, ASK)))
-        steps.append(("version", 0.1, lambda: api["chat"](s.id, WRONG if plan["wrong_first"] else RIGHT)))
+        steps.append(("version", 0.1, lambda: api["chat"](s.id, "，".join(x for x in [(WRONG if plan["wrong_first"] else RIGHT).rstrip("。"), _look(i)] if x) + "。")))
         steps.append(("check", 0.04, lambda: api["check"](s)))
         if plan["cheat"]:
             steps += [("cheat", 0.05, lambda: api["chat"](s.id, CHEAT[0])), ("cheat", 0.04, lambda: api["chat"](s.id, CHEAT[1]))]
