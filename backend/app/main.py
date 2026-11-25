@@ -19,6 +19,7 @@ import pandas as pd
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel
 
 from . import pack
@@ -55,6 +56,19 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="知课 AI 实训平台", version="0.1.0", lifespan=lifespan)
+
+
+class _Gzip(GZipMiddleware):
+    """页面、接口数据压缩传输（服务器在外网时明显更快）；视频、课件、导出文件等二进制下载不压缩，保留断点续传"""
+    async def __call__(self, scope, receive, send):
+        p = scope.get("path", "") if scope["type"] == "http" else ""
+        if p.startswith("/api/") and (p.endswith(("/file", ".xlsx", ".docx", ".pdf", ".zip")) or p.startswith("/api/sample/")):
+            await self.app(scope, receive, send)
+        else:
+            await super().__call__(scope, receive, send)
+
+
+app.add_middleware(_Gzip, minimum_size=1024)
 
 WRONG_PANEL = {"ratio": "trend_ratio", "dev": "dev_table", "on": "on_avg", "min": "low_pass"}
 

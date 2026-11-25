@@ -4,9 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>知课 · AI 实训平台</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/echarts-liquidfill@3.1.0/dist/echarts-liquidfill.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+/* 图表库、Excel 库在后台加载，不阻塞页面：网络慢时页面先出来，图表随后补上 */
+(function(){
+  function add(src,cb){var s=document.createElement("script");s.src=src;s.async=true;s.onload=cb||null;document.head.appendChild(s)}
+  function ready(){try{if(typeof render==="function"&&!(typeof busyInput==="function"&&busyInput()))render()}catch(e){}}
+  add("https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js",function(){
+    ready();add("https://cdn.jsdelivr.net/npm/echarts-liquidfill@3.1.0/dist/echarts-liquidfill.min.js",ready)});
+  add("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
+})();
+</script>
 <style>
 :root{
   color-scheme:light;
@@ -1716,7 +1723,8 @@ const CHARTS={
 function mountCharts(root,v){
   (root||document).querySelectorAll("[data-chart]").forEach(el=>{
     const fn=CHARTS[el.dataset.chart];if(!fn)return;
-    const ch=echarts.init(el);ch.setOption(fn(v));CH.push(ch);
+    if(!window.echarts){el.innerHTML='<div class="hint" style="padding:20px;text-align:center">图表组件加载中…</div>';return}
+    try{const ch=echarts.getInstanceByDom(el)||echarts.init(el);ch.setOption(fn(v));CH.push(ch)}catch(e){}
   });
 }
 addEventListener("resize",()=>CH.forEach(c=>{try{c.resize()}catch{}}));
@@ -3205,7 +3213,7 @@ function simRows(){
 }
 function fetchSim(){clearTimeout(S._simT);S._simT=setTimeout(async()=>{
   try{S.simRes=await API.post("/api/simulate",{params:S.sim})}catch(e){toast("推演失败："+e.message);return}
-  const o=$("#simOut");if(o)o.innerHTML=simOutHTML();const el=$("#simChart"),ch=el&&echarts.getInstanceByDom(el);if(ch)ch.setOption(CHARTS.sim())},120)}
+  const o=$("#simOut");if(o)o.innerHTML=simOutHTML();const el=$("#simChart"),ch=el&&window.echarts&&echarts.getInstanceByDom(el);if(ch)ch.setOption(CHARTS.sim())},120)}
 function simVal(v,u){return u==="万元"?f2(v)+" 万元":u==="支"?v+" 支":v.toFixed(2)+"%"}
 function simOutHTML(){
   if(!S.simRes)return `<div class="hint" style="padding:20px">计算层重算中…</div>`;
@@ -3743,6 +3751,7 @@ function exportXlsx(i){
   const s3=[["核对指标","程序标准值","学生大屏值","偏差","结果(±0.01)"]];
   ck.forEach((c,k)=>{const x=k+2;const tol=c[3]===P?0.0001:0.01;s3.push([c[0],n(c[1],c[3]),n(c[2],c[3]),f(`C${x}-B${x}`,c[2]-c[1],c[3]),{t:"s",f:`IF(ABS(D${x})<=${tol},"一致","不一致")`,v:Math.abs(c[2]-c[1])<=tol?"一致":"不一致"}])});
   const s4=[["康佳医疗采购分析 · 计算底稿说明"],[""],["大屏版本",tag],["导出时间",new Date().toLocaleString("zh-CN")],[""],["AI 应用硬约束"],["1. 计算层与 AI 层分离：本底稿全部数值由平台程序计算，单元格内保留公式，可在 Excel 中直接复核。"],["2. AI 不心算：大屏上的数字均来自本底稿，AI 只负责生成图表与选图说明。"],["3. AI 只给思路：答题板中的结论由学生依据本底稿与大屏独立填写。"],[`4. 先标风险：${K.minPass.name}合格率最低、单一省份采购集中度、交付率偏低供应商，均需在结论中如实披露。`]];
+  if(!window.XLSX){toast("Excel 组件还在加载，请稍后再试");return}
   const wb=XLSX.utils.book_new();
   const add=(rows,name,cols)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=cols.map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,name)};
   add(s1,"1_采购明细(含计算字段)",[16,28,10,9,9,10,10,12,15,12,12,12]);
@@ -3854,7 +3863,7 @@ function bind(){
   document.querySelectorAll("[data-frfield]").forEach(b=>b.onclick=()=>{const t=$("#frIn");if(!t)return;const v=b.dataset.frfield;
     const i=t.selectionStart??t.value.length;t.value=t.value.slice(0,i)+v+t.value.slice(i);S.frDraft=t.value;t.focus();t.selectionStart=t.selectionEnd=i+v.length});
   const frc=$("#frChart");if(frc&&S.fr){const c=S.fr.charts.find(x=>x.id===S.frCur)||S.fr.charts[S.fr.charts.length-1];
-    if(c&&c.option){const ch=echarts.init(frc);ch.setOption(c.option);CH.push(ch)}}
+    if(c&&c.option&&window.echarts){const ch=echarts.init(frc);ch.setOption(c.option);CH.push(ch)}}
   document.querySelectorAll("[data-lawcat]").forEach(b=>b.onclick=()=>{S.lawCat=b.dataset.lawcat;render()});
   if($("#rfPick"))$("#rfPick").onclick=()=>$("#rfFile").click();
   if($("#rfFile"))$("#rfFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;const fd=new FormData();fd.append("file",f);fd.append("title",$("#rfTitle").value);fd.append("cat",$("#rfCat").value);
