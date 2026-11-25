@@ -42,6 +42,8 @@ rm -rf "$APP/.git" "$APP/backend/.venv"
 if [ -d "$APP.old" ]; then
   [ -f "$APP.old/backend/.env" ] && cp -a "$APP.old/backend/.env" "$APP/backend/.env"
   [ -d "$APP.old/backend/data/uploads" ] && mkdir -p "$APP/backend/data/uploads" && cp -a "$APP.old/backend/data/uploads/." "$APP/backend/data/uploads/"
+  # 实训原始数据（付费课程资料，不进 git）：新目录里没有就沿用旧的
+  [ -d "$APP.old/backend/data/cailian_raw" ] && [ ! -d "$APP/backend/data/cailian_raw" ] && cp -a "$APP.old/backend/data/cailian_raw" "$APP/backend/data/"
   # 依赖清单没变就沿用旧的运行环境，不重新安装
   if [ -x "$APP.old/backend/.venv/bin/uvicorn" ] && cmp -s "$APP.old/backend/requirements.txt" "$APP/backend/requirements.txt"; then
     mv "$APP.old/backend/.venv" "$APP/backend/.venv"
