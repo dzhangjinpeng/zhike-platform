@@ -1006,6 +1006,44 @@ def task_info():
     return {"task": t, "name": p.name, "pack": True, "spec": p.spec(std), "kps": quiz.bank(t)["kps"]}
 
 
+TASK_INFO = {
+    "4.1": ("采购分析", "原材料采购明细、年度采购额与营业收入", "价格偏离度 · 质量合格率 · 及时交付率 · 采购占营收比重"),
+    "4.2": ("销售分析", "按产品、地区、省份的营业收入与计划数", "营业收入趋势 · 计划完成度 · 营业收入占比"),
+    "4.3": ("应收账款质量分析", "康佳医疗与 322 家同行业公司的资产负债表、利润表", "应收账款占比 · 增长率之差 · 周转率 · 标杆与行业对比"),
+    "4.4": ("货币资金质量分析", "康佳医疗与同行业公司的资产负债表、现金流量表", "货币资金占比 · 现金比率 · 现金到期债务比"),
+}
+
+
+@app.get("/api/teacher/tasks")
+def teacher_tasks():
+    """管理中心「实训任务」卡片：4 个可上的实训、数据是否就绪、本班各任务进度，以及本讲的标准答案（只给老师看）"""
+    cur, cls = course.task(), config.ROSTER.get("class", "")
+    every = store.all_sessions(every=True)
+    out = []
+    for no, (name, src, kpi) in TASK_INFO.items():
+        ss = [s for s in every if s.cls == cls and s.task == no and s.pc]
+        ready, err = True, ""
+        p = pack.get(no)
+        if p:
+            try:
+                p.compute()
+            except DataMissing as e:
+                ready, err = False, str(e)
+        out.append({"no": no, "name": name, "src": src, "kpi": kpi, "ready": ready, "error": err, "current": no == cur,
+                    "joined": len(ss), "submitted": sum(bool(s.submitted) for s in ss)})
+    std = None
+    p = pack.get(cur)
+    if p:
+        try:
+            m = p.compute()
+            exp = p.answers(m)
+            std = {"checks": [{"name": c["name"], "standard": c["standard"], "unit": c["unit"]} for c in p.checks(m, m)],
+                   "answers": [{"label": b.label, "value": exp[b.key], "unit": b.unit} for b in p.blanks]}
+        except DataMissing:
+            std = None
+    return {"current": cur, "tasks": out, "standard": std}
+
+
 @app.get("/api/teacher/system")
 def teacher_system():
     from urllib.parse import urlparse

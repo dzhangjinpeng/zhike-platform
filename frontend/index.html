@@ -806,6 +806,25 @@ textarea.inp{padding:6px 10px;width:100%;resize:vertical;font-family:inherit;lin
 .chk:last-child{border-bottom:0}.chk small{display:block;color:var(--ink-3);font-size:13px;margin-top:2px}
 .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#0F244D;color:#fff;font-size:14.5px;padding:10px 18px;border-radius:10px;z-index:60;box-shadow:0 14px 32px rgba(13,31,66,.32)}
 .col2{display:grid;grid-template-columns:minmax(0,1fr) 315px;gap:16px;align-items:start}
+.tk-card .card-b{padding-top:12px}
+.tk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+.tk{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:6px;padding:14px 14px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);position:relative;transition:border-color .15s,box-shadow .15s,transform .15s}
+.tk:hover{border-color:#9EB8E2;box-shadow:0 6px 18px rgba(26,109,255,.10);transform:translateY(-1px)}
+.tk:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tk.on{border-color:var(--brand);background:linear-gradient(160deg,#EEF4FF,#FFFFFF 70%);box-shadow:0 6px 20px rgba(26,109,255,.16);cursor:default;transform:none}
+.tk.off{cursor:not-allowed;opacity:.62}.tk.off:hover{transform:none;box-shadow:none;border-color:var(--line)}
+.tk-top{display:flex;align-items:center;gap:8px}
+.tk-no{font-size:13px;font-weight:700;color:var(--brand-ink);background:#EAF1FF;border-radius:7px;padding:2px 8px;font-variant-numeric:tabular-nums}
+.tk.on .tk-no{background:var(--brand);color:#fff}
+.tk-cur{margin-left:auto;font-size:12px;font-weight:700;color:var(--brand-ink);display:inline-flex;align-items:center;gap:4px}
+.tk-cur i{width:7px;height:7px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 3px rgba(26,109,255,.18)}
+.tk-name{font-size:16.5px;font-weight:700;color:var(--ink)}
+.tk-kpi{font-size:13px;color:var(--ink-2);line-height:1.55}
+.tk-src{font-size:12.5px;color:var(--ink-3);line-height:1.5}
+.tk-foot{margin-top:auto;padding-top:8px;border-top:1px dashed var(--line-2);font-size:12.5px;color:var(--ink-3);display:flex;align-items:center;gap:6px}
+.tk-foot b{color:var(--ink-2);font-weight:700}
+.tk-foot.bad{color:var(--red-ink)}
+.tk-go{margin-left:auto;color:var(--brand-ink);font-weight:600}
 .col2-set{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
 @media (max-width:1040px){.col2,.col2-set{grid-template-columns:1fr}}
 /* ===== 教学重难点 ===== */
@@ -2894,11 +2913,14 @@ V["t-set"]=()=>{
   const row=(a,b,c)=>`<tr><td style="font-weight:600">${a}</td><td class="r num" style="font-weight:700;color:var(--brand)">${b}</td><td class="hint">${c}</td></tr>`;
   const D=sys&&sys.data;
   const ed=S.menEdit||(M?{name:M.name,title:M.title,org:M.org,standards:M.standards.map(x=>({text:x.text,source:x.source,keywords:x.keywords.join("、")}))}:{name:"",title:"",org:"",standards:[{text:"",source:"",keywords:""}]});
+  const TK=aiData("tkData","/api/teacher/tasks");
   return `<div class="page-shell">
   <div class="page-head"><h1>管理中心</h1><span class="ph-sub">设置保存后对全班生效</span></div>
+  ${tkCard(TK)}
   <div class="col2-set">
    <div style="display:flex;flex-direction:column;gap:16px">
-    <div class="card"><div class="card-h sep" style="flex-wrap:wrap;gap:8px"><h3>本班标准答案</h3><span class="tag ${v.custom?"b":""}">${v.custom?"老师上传的数据包":"内置案例"} · ${esc(v.co)} ${v.first}–${v.last}</span><span class="sp"></span><a class="btn sm" href="#t-res">更换数据包</a></div>
+    ${PK()?tkStdCard(TK):""}
+    <div class="card" ${PK()?'style="display:none"':''}><div class="card-h sep" style="flex-wrap:wrap;gap:8px"><h3>本班标准答案</h3><span class="tag ${v.custom?"b":""}">${v.custom?"老师上传的数据包":"内置案例"} · ${esc(v.co)} ${v.first}–${v.last}</span><span class="sp"></span><a class="btn sm" href="#t-res">更换数据包</a></div>
      <div class="tbl-wrap"><table><thead><tr><th>核心指标</th><th class="r">程序算出的标准值</th><th>常见错误</th></tr></thead><tbody>
       ${row(v.last+" 年原材料采购金额",fmt(v.buyLast)+" 万元","元 / 万元单位混用")}
       ${row("采购金额占营业收入比重",v.ratio+"%",`写反会得到 ${v.inv}%`)}
@@ -3289,6 +3311,37 @@ function step4(){
    </div>
   </div>${overallCard()}`;
 }
+/* ================= 管理中心 · 实训任务切换 ================= */
+function tkCard(TK){
+  const L=TK&&TK.tasks;
+  return `<div class="card tk-card" style="margin-bottom:16px"><div class="card-h sep" style="flex-wrap:wrap;gap:8px"><h3>实训任务</h3><span class="hint">点卡片切换「本讲」，学生端刷新页面后进入对应工作台</span><span class="sp"></span>${TK?`<span class="tag b">当前：${esc(TK.current)}</span>`:""}</div>
+   <div class="card-b">${!L?`<span class="hint">读取中…</span>`:`<div class="tk-grid">${L.map(t=>`<button class="tk ${t.current?"on":""} ${t.ready?"":"off"}" data-tk="${t.no}" aria-pressed="${t.current}" title="${t.ready?"":esc(t.error)}">
+      <div class="tk-top"><span class="tk-no">任务 ${t.no}</span>${t.current?`<span class="tk-cur"><i></i>当前本讲</span>`:""}</div>
+      <b class="tk-name">${esc(t.name)}</b>
+      <span class="tk-kpi">${esc(t.kpi)}</span>
+      <span class="tk-src">数据：${esc(t.src)}</span>
+      <div class="tk-foot ${t.ready?"":"bad"}">${!t.ready?`${ic("shield",12)}服务器缺少本任务的原始数据`
+        :t.joined?`本班 <b>${t.joined}</b> 人做过 · <b>${t.submitted}</b> 人已提交`:"本班还没有人做过"}${t.ready&&!t.current?`<span class="tk-go">切换 ›</span>`:""}</div>
+    </button>`).join("")}</div>
+    <div class="hint" style="margin-top:10px">每个任务的记录分开保存，切换后再切回来，之前的进度和成绩都还在。切到还没人做过的任务，平台会自动生成该任务的班级数据（${esc((T&&T.demo_pc)||"演示机位")} 留给现场演示）。</div>`}</div></div>`}
+function tkStdCard(TK){const st=TK&&TK.standard;const u=(v,un)=>v==null?"—":typeof v==="number"?(un==="万元"?fmt(v):(+v).toFixed(un==="个"?0:2))+(un==="%"?"%":un?" "+un:""):esc(v);
+  return `<div class="card"><div class="card-h sep" style="flex-wrap:wrap;gap:8px"><h3>本讲标准答案</h3><span class="tag b">任务 ${esc(PK().task)} · ${esc(PSP().company||"")} ${pYears()}</span></div>
+   ${!st?`<div class="card-b hint" style="padding-top:12px">${TK?"服务器缺少本任务的原始数据，暂时算不出标准答案。":"读取中…"}</div>`:`
+   <div class="tbl-wrap"><table><thead><tr><th>平台核对指标</th><th class="r">程序算出的标准值</th></tr></thead><tbody>
+    ${st.checks.map(c=>`<tr><td>${esc(c.name)}</td><td class="r num" style="font-weight:700;color:var(--brand)">${u(c.standard,c.unit)}</td></tr>`).join("")}</tbody></table></div>
+   <div class="tbl-wrap" style="margin-top:6px"><table><thead><tr><th>答题板</th><th class="r">标准答案</th></tr></thead><tbody>
+    ${st.answers.map(a=>`<tr><td>${esc(a.label)}</td><td class="r num" style="font-weight:700;color:var(--brand)">${u(a.value,a.unit)}</td></tr>`).join("")}</tbody></table></div>
+   <div class="card-b hint" style="padding-top:8px">由平台程序按标准口径从原始数据计算，学生核对和答题板判分用的就是这一套（核对 ±0.01，答题板 ±0.05）。只在老师端显示。</div>`}</div>`}
+async function tkSwitch(no){const T0=S.tkData&&S.tkData.tasks.find(t=>t.no===no);if(!T0)return;
+  if(T0.current){toast("已经是本讲："+no+" "+T0.name);return}
+  if(!T0.ready){toast(T0.error||"服务器缺少本任务的原始数据");return}
+  if(!confirm("把本讲切换到「任务 "+no+" "+T0.name+"」？\n\n学生刷新页面后进入新任务；原来任务的记录会保留。"))return;
+  try{const cs=S.course||await (await fetch("/api/course")).json();
+    const r=await fetch("/api/teacher/course",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:cs.name,outline:cs.outline,current:no})});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||"切换失败");
+    await loadTask();S.tkData=undefined;S.course=undefined;T=null;T_SIG="";loadCourse();pollT(true);toast("已切换到任务 "+no+" "+T0.name+"，请学生刷新页面");render()}
+  catch(e){toast(e.message)}}
+
 /* ================= 任务 4.2–4.4 工作台（按「本讲」切换；规格由后端 /api/task 下发） ================= */
 const PK=()=>S.task&&S.task.pack?S.task:null;
 const PSP=()=>(PK()&&PK().spec)||{fields:[],reqs:[],blanks:[],dims:[],prompts:[],years:[]};
@@ -3755,7 +3808,7 @@ function bind(){
       S.menEdit=undefined;S.mentorData=j;S.sysData=undefined;toast("已保存，学生答题板会显示导师点评");render()}catch(e){toast(e.message)}};
   if($("#menDel"))$("#menDel").onclick=async()=>{if(!confirm("恢复为课程案例的默认岗位标准？"))return;await fetch("/api/teacher/mentor",{method:"DELETE"});S.menEdit=undefined;S.mentorData=undefined;S.sysData=undefined;toast("已恢复默认");render()};
   if($("#crsSave"))$("#crsSave").onclick=async()=>{try{const r=await fetch("/api/teacher/course",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:$("#crsName").value,outline:$("#crsOutline").value,current:$("#crsCur").value})});
-      const j=await r.json();if(!r.ok)throw new Error(j.detail||"保存失败");toast("已保存课程目录与本讲");loadCourse()}catch(e){toast(e.message)}};
+      const j=await r.json();if(!r.ok)throw new Error(j.detail||"保存失败");toast("已保存课程目录与本讲");await loadTask();S.tkData=undefined;loadCourse()}catch(e){toast(e.message)}};
   if($("#crsOutline"))$("#crsOutline").onchange=()=>{const nos=[...$("#crsOutline").value.matchAll(/^\s*(\d+(?:\.\d+)*)\s/gm)].map(m=>m[1]);const sel=$("#crsCur"),cur=sel.value;sel.innerHTML=nos.map(n=>`<option ${n===cur?"selected":""}>${n}</option>`).join("")};
   if($("#sysRefresh"))$("#sysRefresh").onclick=()=>{S.sysData=undefined;render()};
   if($("#goWarn"))$("#goWarn").onclick=()=>{S.stuTab="warn"};
@@ -3767,6 +3820,7 @@ function bind(){
   if($("#rosterBtn")){$("#rosterBtn").onclick=()=>$("#rosterFile").click();$("#rosterFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;const fd=new FormData();fd.append("file",f);
     try{const r=await fetch("/api/teacher/roster",{method:"POST",body:fd});const j=await r.json();if(!r.ok)throw new Error(j.detail||"导入失败");toast("已导入 "+j.students.length+" 名学生");loadRoster();pollT&&pollT()}catch(err){toast(err.message)}}}
   if($("#rosterReset"))$("#rosterReset").onclick=async()=>{if(!confirm("恢复为示例名单？"))return;await fetch("/api/teacher/roster",{method:"DELETE"});toast("已恢复示例名单");loadRoster()};
+  document.querySelectorAll("[data-tk]").forEach(b=>b.onclick=()=>tkSwitch(b.dataset.tk));
   document.querySelectorAll("[data-jumpkb]").forEach(b=>b.onclick=()=>{S.docKb=b.dataset.jumpkb});
   document.querySelectorAll("[data-chatsel]").forEach(b=>b.onclick=()=>{S.chatSel=b.dataset.chatsel;render()});
   if($("#runDiag"))$("#runDiag").onclick=()=>{S.homeDiagTime="刚刚 "+new Date().toTimeString().slice(0,5);pollT(true);const c=classStat();toast(c&&c.n?"诊断完成：核对通过率 "+showN(c.pass,"%")+"，学情预警 "+T.stats.alerts+" 条（红色 "+T.stats.alerts_red+"）":"诊断完成：还没有学生进入实训");render()};
