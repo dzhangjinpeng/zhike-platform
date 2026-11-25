@@ -35,6 +35,9 @@ PACK_SYSTEM = """你是高职《财务大数据分析》课程的 AI 实训助�
 - generate：平台已按学生写明的口径生成了大屏。用不超过 120 字简述学生这次的要求，最后提一个引导思考的问题；不要评价口径对错（由平台程序核对），不得出现任何数字。
 - question：只给思路和方法，不给最终答案，不超过 150 字，不得出现任何具体数值。可以引用给出的课程知识库资料并说明出处。
 本任务的指标口径名称：{fields}。
+本任务的标准口径（学生问到口径时以此为准，不得自创或改动；学生让你生成大屏时不要替他写口径）：
+{std}
+本任务用到的数据表：{files}。不要提及这些表以外的表格或数据（例如其他任务的采购明细）。
 输出 JSON：{{"reply": "..."}}"""
 
 
@@ -55,7 +58,7 @@ def case_info(s) -> dict:
     return {"company": t.company, "first": t.years[0], "last": t.years[-1], "years": t.years, "task": t.no}
 
 
-def _reply(t: Task, intent: str, text: str, history: list[str], refs: list[dict]) -> str:
+def _reply(t: Task, intent: str, text: str, history: list[str], refs: list[dict], files: list | None = None) -> str:
     names = "、".join(f.name for f in t.fields)
     if intent == "question":
         mock = (f"可以先想一想：这个问题对应大屏上的哪张图？{names}的分子和分母分别是什么？试着把你的思路写出来，我再帮你检查。")
@@ -68,7 +71,9 @@ def _reply(t: Task, intent: str, text: str, history: list[str], refs: list[dict]
         user = (f"学生之前说过：\n{ctx}\n\n" if ctx else "") + f"学生本条消息：{text}"
         if refs:
             user += "\n\n课程知识库资料：\n" + "\n".join(f"- {r['title']}：{r['text']}" for r in refs)
-        sysmsg = PACK_SYSTEM.format(no=t.no, company=t.company, name=t.name, intent=intent, fields=names)
+        std = "\n".join(f"- {f.name} = {pretty(f.standard)}" + ("（×100%）" if f.unit == "%" else "") for f in t.fields)
+        tabs = "、".join(str(x.get("name", "")) for x in (files or [])) or "资源中心提供的本任务数据"
+        sysmsg = PACK_SYSTEM.format(no=t.no, company=t.company, name=t.name, intent=intent, fields=names, std=std, files=tabs)
         out = str(llm._chat_json(sysmsg, user).get("reply") or "").strip()
         return out or mock
     except RuntimeError:
@@ -112,7 +117,7 @@ def chat(s, text: str) -> dict:
     else:
         st.pop("hero", None)
     if not (GEN.search(text) or formulas or asked or st):
-        reply = llm.scrub_numbers(_reply(t, "question", text, s.history, refs), _allowed(s.standard, s.history))
+        reply = llm.scrub_numbers(_reply(t, "question", text, s.history, refs, s.clean.files if s.clean else None), _allowed(s.standard, s.history))
         if refs and llm.is_mock():
             reply += "\n\n可以先看看课程知识库里的这条：" + refs[0]["title"] + "——" + refs[0]["text"][:90] + ("…" if len(refs[0]["text"]) > 90 else "")
         kb.record_hits(refs)
@@ -150,7 +155,7 @@ def chat(s, text: str) -> dict:
         changed.append("整体采用" + style.THEME_NAMES[st["theme"]] + "风格")
     if st.get("hero"):
         changed.append("放大突出「" + next(r.title for r in t.reqs if r.key == st["hero"]) + "」")
-    reply = llm.scrub_numbers(_reply(t, "generate", text, s.history, refs), _allowed(student, s.history))
+    reply = llm.scrub_numbers(_reply(t, "generate", text, s.history, refs, s.clean.files if s.clean else None), _allowed(student, s.history))
     if changed:
         reply = "按你的要求：" + "；".join(changed) + "。" + reply
     unstated = [f.name for f in t.fields if f.key not in s.formulas]
