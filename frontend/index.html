@@ -1803,7 +1803,7 @@ function renderTopNav(){
   $("#topClassWrap").hidden=!showC;
   if(showC){const html=R.classes.map(c=>`<option value="${esc(c.name)}" ${c.name===R.class?"selected":""}>${esc(c.name)}</option>`).join("")+`<option value="__new">＋ 新建班级…</option>`;
     if(tc.innerHTML!==html)tc.innerHTML=html;tc.value=R.class;
-    tc.onchange=()=>{if(tc.value==="__new"){tc.value=R.class;const n=prompt("新班级名称（例如 2502班）：");if(n&&n.trim())classAct("create",n.trim())}else classAct("switch",tc.value)}}
+    tc.onchange=async()=>{if(tc.value==="__new"){tc.value=R.class;const n=await askText("新班级名称（例如 2502班）：");if(n&&n.trim())classAct("create",n.trim())}else classAct("switch",tc.value)}}
 }
 function studioShell(innerHtml){
   const OPS=["t-kb","t-kbdoc","t-chat","t-tool","t-prompt"],opsOpen=S.opsOpen||OPS.includes(S.view);
@@ -3311,6 +3311,21 @@ function step4(){
    </div>
   </div>${overallCard()}`;
 }
+/* 页面内的确认框 / 输入框：不依赖浏览器原生弹窗（部分内嵌浏览器会直接屏蔽 confirm/prompt，点了没反应） */
+function askBox(msg,opt){opt=opt||{};return new Promise(res=>{const el=document.getElementById("fs");const prev=el.innerHTML,wasHidden=el.hidden;
+  el.innerHTML=`<div class="fs-win modal" role="dialog" aria-modal="true" style="width:min(440px,100%)"><div class="fs-h"><b>${esc(opt.title||"请确认")}</b></div>
+   <div class="fs-b" style="padding:18px;display:flex;flex-direction:column;gap:14px"><div style="line-height:1.75;white-space:pre-line">${esc(msg)}</div>
+    ${opt.input!=null?`<input id="askIn" class="inp" style="height:38px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:15px" value="${esc(opt.input)}">`:""}
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="askNo">取消</button><button class="btn pri" id="askYes" ${opt.danger?'style="background:var(--red);border-color:var(--red)"':""}>${esc(opt.ok||"确定")}</button></div></div></div>`;
+  el.hidden=false;
+  const inp=el.querySelector("#askIn"),done=v=>{el.innerHTML=prev;el.hidden=wasHidden;document.removeEventListener("keydown",key,true);res(v)};
+  const key=e=>{if(e.key==="Escape"){e.preventDefault();done(opt.input!=null?null:false)}else if(e.key==="Enter"&&!e.isComposing){e.preventDefault();el.querySelector("#askYes").click()}};
+  document.addEventListener("keydown",key,true);
+  el.querySelector("#askNo").onclick=()=>done(opt.input!=null?null:false);
+  el.querySelector("#askYes").onclick=()=>done(opt.input!=null?inp.value:true);
+  setTimeout(()=>(inp||el.querySelector("#askYes")).focus(),30)})}
+const askOK=(msg,opt)=>askBox(msg,opt);
+const askText=(msg,def)=>askBox(msg,{title:"请输入",input:def||""});
 /* ================= 管理中心 · 实训任务切换 ================= */
 function tkCard(TK){
   const L=TK&&TK.tasks;
@@ -3335,7 +3350,7 @@ function tkStdCard(TK){const st=TK&&TK.standard;const u=(v,un)=>v==null?"—":ty
 async function tkSwitch(no){const T0=S.tkData&&S.tkData.tasks.find(t=>t.no===no);if(!T0)return;
   if(T0.current){toast("已经是本讲："+no+" "+T0.name);return}
   if(!T0.ready){toast(T0.error||"服务器缺少本任务的原始数据");return}
-  if(!confirm("把本讲切换到「任务 "+no+" "+T0.name+"」？\n\n学生刷新页面后进入新任务；原来任务的记录会保留。"))return;
+  if(!await askOK("把本讲切换到「任务 "+no+" "+T0.name+"」？\n学生刷新页面后进入新任务；原来任务的记录会保留，切回来进度还在。",{title:"切换实训任务",ok:"切换"}))return;
   try{const cs=S.course||await (await fetch("/api/course")).json();
     const r=await fetch("/api/teacher/course",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:cs.name,outline:cs.outline,current:no})});
     const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||"切换失败");
@@ -3748,7 +3763,7 @@ function bind(){
   if($("#ntNew"))$("#ntNew").onclick=composeNotice;
   if($("#monWhy"))$("#monWhy").onclick=openMonitorWhy;
   document.querySelectorAll("[data-ntopen]").forEach(r=>r.onclick=e=>{if(e.target.closest("[data-ntdel]"))return;openNotice(r.dataset.ntopen)});
-  document.querySelectorAll("[data-ntdel]").forEach(b=>b.onclick=async e=>{e.stopPropagation();if(!confirm("删除这条？学生端也会看不到。"))return;await fetch("/api/notices/"+b.dataset.ntdel,{method:"DELETE"});S.notices=undefined;toast("已删除");render()});
+  document.querySelectorAll("[data-ntdel]").forEach(b=>b.onclick=async e=>{e.stopPropagation();if(!await askOK("删除这条？学生端也会看不到。"))return;await fetch("/api/notices/"+b.dataset.ntdel,{method:"DELETE"});S.notices=undefined;toast("已删除");render()});
   document.querySelectorAll("[data-whyid]").forEach(b=>b.onclick=()=>{S.whyId=b.dataset.whyid;render()});
   document.querySelectorAll("[data-stab]").forEach(b=>b.onclick=()=>{S.stuTab=b.dataset.stab;render()});
   document.querySelectorAll("[data-ptab]").forEach(b=>b.onclick=()=>{S.promptTab=b.dataset.ptab;render()});
@@ -3787,11 +3802,11 @@ function bind(){
   if($("#warnReset"))$("#warnReset").onclick=async()=>{await fetch("/api/teacher/warn-config",{method:"DELETE"});S.warnEdit={};toast("已恢复默认阈值");pollT(true)};
   if($("#cmpClear"))$("#cmpClear").onclick=()=>{S.cmp=[];render()};
   if($("#resetSeatBtn"))$("#resetSeatBtn").onclick=async()=>{const pc=(T&&T.demo_pc)||"演示机位";
-    if(!confirm("重置 "+pc+"？\n只清空这台机器上的实训记录，其他学生不受影响。该机器上的学生端会在几秒内自动刷新、从第一步重新开始。"))return;
+    if(!await askOK("重置 "+pc+"？\n只清空这台机器上的实训记录，其他学生不受影响。该机器上的学生端会在几秒内自动刷新、从第一步重新开始。"))return;
     try{const r=await fetch("/api/teacher/demo-seat/reset",{method:"POST"});const j=await r.json();if(!r.ok)throw new Error(j.detail||"重置失败");
       toast(j.removed?pc+" 已重置，学生端几秒内自动刷新":pc+" 上还没有学生记录，可以直接开始");pollT(true)}catch(e){toast(e.message)}};
   if($("#demoClassBtn"))$("#demoClassBtn").onclick=async()=>{const r=await fetch("/api/teacher/demo",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({seconds:90})});const j=await r.json();toast("课堂数据生成中："+j.bots+" 个机位约 "+j.seconds+" 秒内完成实训");pollT(true)};
-  if($("#resetClassBtn"))$("#resetClassBtn").onclick=async()=>{if(!confirm("清空全部学生会话？（包括真实学生，不可恢复）"))return;await fetch("/api/teacher/reset",{method:"POST"});S.tSel=null;Object.keys(TD).forEach(k=>delete TD[k]);S.reminded={};toast("课堂已清空");pollT(true)};
+  if($("#resetClassBtn"))$("#resetClassBtn").onclick=async()=>{if(!await askOK("清空全部学生会话？（包括真实学生，不可恢复）"))return;await fetch("/api/teacher/reset",{method:"POST"});S.tSel=null;Object.keys(TD).forEach(k=>delete TD[k]);S.reminded={};toast("课堂已清空");pollT(true)};
   document.querySelectorAll("[data-kbtog]").forEach(b=>b.onclick=async()=>{const on=b.dataset.on!=="1";await fetch("/api/kb/"+b.dataset.kbtog+"/toggle",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({on})});S.kbData=undefined;toast(on?"已启用，学生提问时会检索":"已暂停，不再参与检索");render()});
   if($("#kbGo")){const go=async()=>{S.kbQ=$("#kbQ").value.trim();if(!S.kbQ)return;S.kbSearch=await fetch("/api/kb/search?q="+encodeURIComponent(S.kbQ)).then(r=>r.json());render()};$("#kbGo").onclick=go;$("#kbQ").onkeydown=e=>{if(e.key==="Enter")go()}}
   document.querySelectorAll("[data-kbdoc]").forEach(b=>b.onclick=async()=>{const j=await fetch("/api/kb/doc?id="+encodeURIComponent(b.dataset.kbdoc)).then(r=>r.json());const el=$("#fs");el.hidden=false;
@@ -3806,20 +3821,20 @@ function bind(){
   if($("#menSave"))$("#menSave").onclick=async()=>{const ed=menRead();ed.standards=ed.standards.filter(x=>x.text.trim());
     try{const r=await fetch("/api/teacher/mentor",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(ed)});const j=await r.json();if(!r.ok)throw new Error(j.detail||"保存失败");
       S.menEdit=undefined;S.mentorData=j;S.sysData=undefined;toast("已保存，学生答题板会显示导师点评");render()}catch(e){toast(e.message)}};
-  if($("#menDel"))$("#menDel").onclick=async()=>{if(!confirm("恢复为课程案例的默认岗位标准？"))return;await fetch("/api/teacher/mentor",{method:"DELETE"});S.menEdit=undefined;S.mentorData=undefined;S.sysData=undefined;toast("已恢复默认");render()};
+  if($("#menDel"))$("#menDel").onclick=async()=>{if(!await askOK("恢复为课程案例的默认岗位标准？"))return;await fetch("/api/teacher/mentor",{method:"DELETE"});S.menEdit=undefined;S.mentorData=undefined;S.sysData=undefined;toast("已恢复默认");render()};
   if($("#crsSave"))$("#crsSave").onclick=async()=>{try{const r=await fetch("/api/teacher/course",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:$("#crsName").value,outline:$("#crsOutline").value,current:$("#crsCur").value})});
       const j=await r.json();if(!r.ok)throw new Error(j.detail||"保存失败");toast("已保存课程目录与本讲");await loadTask();S.tkData=undefined;loadCourse()}catch(e){toast(e.message)}};
   if($("#crsOutline"))$("#crsOutline").onchange=()=>{const nos=[...$("#crsOutline").value.matchAll(/^\s*(\d+(?:\.\d+)*)\s/gm)].map(m=>m[1]);const sel=$("#crsCur"),cur=sel.value;sel.innerHTML=nos.map(n=>`<option ${n===cur?"selected":""}>${n}</option>`).join("")};
   if($("#sysRefresh"))$("#sysRefresh").onclick=()=>{S.sysData=undefined;render()};
   if($("#goWarn"))$("#goWarn").onclick=()=>{S.stuTab="warn"};
-  if($("#kbHitReset"))$("#kbHitReset").onclick=async()=>{if(!confirm("把知识库命中次数清零？"))return;await fetch("/api/teacher/kb-reset-hits",{method:"POST"});S.sysData=undefined;S.kbData=undefined;toast("已清零");render()};
-  document.querySelectorAll("[data-cls]").forEach(b=>b.onclick=()=>{const a=b.dataset.cls,cur=S.roster.class;
-    if(a==="create"){const n=prompt("新班级名称（例如 2502班）：");if(n&&n.trim())classAct("create",n.trim())}
-    else if(a==="rename"){const n=prompt("把「"+cur+"」改名为：",cur);if(n&&n.trim()&&n.trim()!==cur)classAct("rename",cur,n.trim())}
-    else if(a==="delete"){if(confirm("删除「"+cur+"」？本节课已签到学生的数据也将不再显示。"))classAct("delete",cur)}});
+  if($("#kbHitReset"))$("#kbHitReset").onclick=async()=>{if(!await askOK("把知识库命中次数清零？"))return;await fetch("/api/teacher/kb-reset-hits",{method:"POST"});S.sysData=undefined;S.kbData=undefined;toast("已清零");render()};
+  document.querySelectorAll("[data-cls]").forEach(b=>b.onclick=async()=>{const a=b.dataset.cls,cur=S.roster.class;
+    if(a==="create"){const n=await askText("新班级名称（例如 2502班）：");if(n&&n.trim())classAct("create",n.trim())}
+    else if(a==="rename"){const n=await askText("把「"+cur+"」改名为：",cur);if(n&&n.trim()&&n.trim()!==cur)classAct("rename",cur,n.trim())}
+    else if(a==="delete"){askOK("删除「"+cur+"」？本节课已签到学生的数据也将不再显示。",{ok:"删除",danger:true}).then(y=>{if(y)classAct("delete",cur)})}});
   if($("#rosterBtn")){$("#rosterBtn").onclick=()=>$("#rosterFile").click();$("#rosterFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;const fd=new FormData();fd.append("file",f);
     try{const r=await fetch("/api/teacher/roster",{method:"POST",body:fd});const j=await r.json();if(!r.ok)throw new Error(j.detail||"导入失败");toast("已导入 "+j.students.length+" 名学生");loadRoster();pollT&&pollT()}catch(err){toast(err.message)}}}
-  if($("#rosterReset"))$("#rosterReset").onclick=async()=>{if(!confirm("恢复为示例名单？"))return;await fetch("/api/teacher/roster",{method:"DELETE"});toast("已恢复示例名单");loadRoster()};
+  if($("#rosterReset"))$("#rosterReset").onclick=async()=>{if(!await askOK("恢复为示例名单？"))return;await fetch("/api/teacher/roster",{method:"DELETE"});toast("已恢复示例名单");loadRoster()};
   document.querySelectorAll("[data-tk]").forEach(b=>b.onclick=()=>tkSwitch(b.dataset.tk));
   document.querySelectorAll("[data-jumpkb]").forEach(b=>b.onclick=()=>{S.docKb=b.dataset.jumpkb});
   document.querySelectorAll("[data-chatsel]").forEach(b=>b.onclick=()=>{S.chatSel=b.dataset.chatsel;render()});
@@ -3843,7 +3858,7 @@ function bind(){
   if($("#rfPick"))$("#rfPick").onclick=()=>$("#rfFile").click();
   if($("#rfFile"))$("#rfFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;const fd=new FormData();fd.append("file",f);fd.append("title",$("#rfTitle").value);fd.append("cat",$("#rfCat").value);
     toast("正在上传…");try{const r=await fetch("/api/resources",{method:"POST",body:fd});const j=await r.json();if(!r.ok)throw new Error(j.detail||"上传失败");S.resFiles=undefined;toast("已上传：「"+j.title+"」");render()}catch(err){toast("上传失败："+err.message)}e.target.value=""};
-  document.querySelectorAll("[data-rfdel]").forEach(b=>b.onclick=async()=>{if(!confirm("删除这份资料？学生端也会看不到。"))return;await fetch("/api/resources/"+b.dataset.rfdel,{method:"DELETE"});S.resFiles=undefined;toast("已删除");render()});
+  document.querySelectorAll("[data-rfdel]").forEach(b=>b.onclick=async()=>{if(!await askOK("删除这份资料？学生端也会看不到。"))return;await fetch("/api/resources/"+b.dataset.rfdel,{method:"DELETE"});S.resFiles=undefined;toast("已删除");render()});
   if($("#caseUpBtn"))$("#caseUpBtn").onclick=()=>$("#caseUpInput").click();
   if($("#caseUpInput"))$("#caseUpInput").onchange=async e=>{const fs=[...e.target.files];if(!fs.length)return;
     const fd=new FormData();fs.forEach(f=>fd.append("files",f));fd.append("company",($("#caseCompany")||{}).value||"");
@@ -3892,7 +3907,7 @@ function bind(){
   if($("#ovTa"))$("#ovTa").oninput=e=>{S.ovDraft=e.target.value;const c=$("#ovCnt");if(c)c.textContent=e.target.value.trim().length+" / 80 字"};
   if($("#ovBtn"))$("#ovBtn").onclick=async()=>{const t=(S.ovDraft||"").trim();
     if(t.length<80){toast(PK()?"至少写 80 字，把各维度的判断和数据串起来":"至少写 80 字，把价格、质量、交付、集中度串起来");return}
-    if(!confirm("提交后初稿锁定，不能再改。确定提交吗？"))return;
+    if(!await askOK("提交后初稿锁定，不能再改。确定提交吗？"))return;
     S.ovBusy=true;render();
     try{S.ov=await API.post("/api/overall",{text:t});toast("初稿已锁定，看看 AI 参考结论和你差在哪")}catch(e){toast(e.message)}finally{S.ovBusy=false;render()}};
   if($("#submitWorkBtn"))$("#submitWorkBtn").onclick=async()=>{try{await API.post("/api/submit",{answers:{}})}catch(e){toast("提交失败："+e.message);return}S.submitted=true;toast("恭喜！实训大屏与答题板已成功归档");render()};
