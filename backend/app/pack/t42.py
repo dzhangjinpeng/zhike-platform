@@ -354,13 +354,22 @@ class T42(Task):
                 ("prodUnder", str(int(a["prodUnder"]) - 1)), ("regMin", self._top(std.agg["reg"], "plan")["name"]), ("prodMaxV", f"{10000 / a['prodMaxV']:.2f}")]
 
     def bot_advice(self, std, rnd):
+        """班级数据的管理建议：开头 + 产品类一句 + 区域/管理类一句（顺序随机）+ 结尾，措辞彼此不同，数字都取自程序计算"""
         a = self.answers(std)
-        opens = [f"{a['topInd']}占营业收入 {a['topIndShare']:.2f}%，", "从产品结构看，收入高度集中，", f"{a['regMin']}计划完成度最低，",
-                 "结合大屏，核心产品没有完成计划，", f"2024 年营业收入增长 {a['g24']:.2f}%，"]
-        mids = ["建议分析核心心血管介入产品未完成计划的原因并调整销售策略", "应加大药品原料药等高增长业务的投入", "可以对完成度低的地区制定专项开拓计划",
-                "建议按季度跟踪各产品计划完成度并及时纠偏", "要培育医疗服务及健康管理等新增长点", "应优化区域销售团队配置，向潜力省份倾斜"]
-        ends = ["同时确保销售数据真实可追溯。", "并把计划完成度纳入销售考核。", "此外关注收入下降地区的客户流失情况。", "最后定期复盘计划编制是否合理。"]
-        return rnd.choice(opens) + "；".join(rnd.sample(mids, 2)) + "。" + rnd.choice(ends)
+        opens = [f"{a['topInd']}占营业收入 {a['topIndShare']:.2f}%，", f"2024 年营业收入增长 {a['g24']:.2f}%，但结构不均衡，",
+                 f"有 {int(a['prodUnder'])} 个产品没有完成计划，", f"{a['regMin']}计划完成度只有 {self._top(std.agg['reg'], 'plan', True)['plan']:.2f}%，",
+                 f"从大屏看{a['topProv']}贡献的收入最多，", f"{a['prodMax']}完成度达到 {a['prodMaxV']:.2f}%，"]
+        prod = ["建议逐个分析未完成计划产品的原因，调整定价和渠道", "应把资源向完成度高、增长快的业务倾斜",
+                "可以复盘计划编制方法，避免计划脱离市场实际", f"要培育{a['prodMax']}这类新增长点，降低对单一行业的依赖",
+                "核心产品要加快新品注册和医院准入", "对连续未达标的产品线要考虑收缩或转型"]
+        reg = [f"对{a['regMin']}制定专项开拓方案，增派区域经理", "区域销售团队应按潜力重新配置人手",
+               "建议按月跟踪各地区完成度，偏差超过一成就预警", "可在收入下降的省份加强经销商管理和终端回访",
+               f"巩固{a['topProv']}等优势市场的同时开发空白省份", "把计划完成度纳入区域负责人季度考核"]
+        ends = ["同时确保销售数据真实、可追溯。", "此外关注客户集中带来的回款风险。", "最后每季度复盘一次销售结构。",
+                "并定期把计划和实际差异向管理层汇报。", "还要防止为冲业绩提前确认收入。", "另外加强销售费用投入产出分析。"]
+        parts = [rnd.choice(prod), rnd.choice(reg)]
+        rnd.shuffle(parts)
+        return rnd.choice(opens) + "；".join(parts) + "。" + rnd.choice(ends)
 
     def bot_overall(self, std, rnd):
         a = self.answers(std)

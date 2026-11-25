@@ -51,7 +51,25 @@ _M = ["同时保留议价优势，对高于市场价的物料坚持三家比价�
       "此外采购价格偏离度要每月跟踪，异常及时预警。", "还要完善采购台账，确保数据真实可追溯。",
       "最后建议每半年评估一次供应商绩效，优胜劣汰。", "并通过集中招标进一步压降采购成本。"]
 _used: list[str] = []
+_used_pack: dict = {}        # 4.2–4.4：任务 → 本班已用过的管理建议
 _used_lock = threading.Lock()
+
+
+def _pack_advice(t, std, rnd) -> str:
+    """4.2–4.4 的管理建议：多试几次，挑和本班已有建议最不像的一句（相似度尽量压到 45% 以下），避免误触发“同学雷同”"""
+    from difflib import SequenceMatcher
+    with _used_lock:
+        used = _used_pack.setdefault(t.no, [])
+        best = None
+        for _ in range(60):
+            c = t.bot_advice(std, rnd)
+            sim = max((SequenceMatcher(None, c, u, autojunk=False).ratio() for u in used), default=0)
+            if best is None or sim < best[0]:
+                best = (sim, c)
+            if sim < 0.45:
+                break
+        used.append(best[1])
+        return best[1]
 
 
 def _advice(a: dict, rnd: random.Random) -> str:
@@ -362,7 +380,14 @@ def start(seconds: int, api: dict, task: str | None = None) -> dict:
         gen = _gen
         _gens[task] = gen
     names = config.ROSTER["students"]
-    taken = {s.name for s in _task_sessions(task)}
+    have = _task_sessions(task)
+    taken = {s.name for s in have}
+    advs = [str((s.answers or {}).get("adv", "")) for s in have if (s.answers or {}).get("adv")]
+    with _used_lock:      # 已有同学写过的建议也算进去，新补的机位不和他们雷同
+        if task == "4.1":
+            _used[:] = advs
+        else:
+            _used_pack[task] = advs
     seat = config.demo_pc()      # 演示机位留给老师现场操作，不生成数据
     bots = [(i, n) for i, n in enumerate(names) if n not in taken and f"{i + 1:02d}号机" != seat]
     T = max(3, min(int(seconds), 3600))
@@ -414,7 +439,7 @@ def _pack_answers(t, std, plan, rnd, s) -> dict:
     for b in t.blanks:
         v = exp[b.key]
         ans[b.key] = (f"{v:.0f}" if b.unit == "个" else f"{v:.2f}") if b.kind == "num" else str(v)
-    ans["adv"] = t.bot_advice(std, rnd)
+    ans["adv"] = _pack_advice(t, std, rnd)
     if plan.get("_slip"):
         for k, v in rnd.sample(t.bot_slips(std), plan["miss"]):
             ans[k] = v
