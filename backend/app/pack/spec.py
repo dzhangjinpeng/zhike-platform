@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import threading
 
 from .base import Blank, Field, PackMetrics, Req, check_row, name_hit, near, parse_formulas, pretty
 
@@ -21,6 +22,10 @@ CHART_WORDS = [
     (r"明细表|数据表|表格", "table"),
 ]
 _NEG = re.compile(r"不要|不用|别|不必|不需要|无需")
+
+
+_STD: dict = {}
+_STD_LOCK = threading.Lock()
 
 
 class Task:
@@ -43,6 +48,17 @@ class Task:
 
     def compute(self, formulas: dict | None = None) -> PackMetrics:
         raise NotImplementedError
+
+    def std(self) -> PackMetrics:
+        """标准口径的计算结果：原始数据不变，算一次缓存起来（行业表 322 家公司，低配服务器上每次重算很慢）。
+        缺数据时抛 DataMissing，不缓存，补传文件后自动生效。调用方只读，不要修改返回值。"""
+        hit = _STD.get(self.no)
+        if hit is None:
+            with _STD_LOCK:
+                hit = _STD.get(self.no)
+                if hit is None:
+                    hit = _STD[self.no] = self.compute()
+        return hit
 
     def panels(self, m: PackMetrics) -> list[dict]:
         raise NotImplementedError

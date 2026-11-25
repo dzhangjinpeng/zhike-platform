@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
 from datetime import datetime
@@ -48,7 +49,7 @@ def task_of(s) -> Task:
 def load(s) -> dict:
     t = task_of(s)
     data = t.load()
-    s.clean, s.standard, s.versions, s.formulas = data, t.compute(), [], {}
+    s.clean, s.standard, s.versions, s.formulas = data, copy.deepcopy(t.std()), [], {}
     s.log("upload", f"调用资源中心数据：{len(data.files)} 张表")
     return {"files": data.files, "log": data.log, "rows": sum(f["rows"] for f in data.files), "case": case_info(s)}
 

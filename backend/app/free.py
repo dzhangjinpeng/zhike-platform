@@ -8,6 +8,8 @@
 """
 from __future__ import annotations
 
+from . import config
+
 import io
 import json
 import re
@@ -614,7 +616,7 @@ def chart_html(pub: dict) -> str:
     body = "".join("<tr>" + "".join(f"<td>{v}</td>" for v in r) + "</tr>" for r in tbl["rows"][:300])
     fl = "".join(f"<li>{t}</li>" for t in pub["findings"])
     return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{pub['title']}</title><script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
+<title>{pub['title']}</title>{config.ECHARTS_JS}
 <style>body{{font-family:"PingFang SC","Microsoft YaHei",sans-serif;margin:0;padding:24px;background:#F5F8FD;color:#0F1E3A}}
 .c{{max-width:960px;margin:0 auto;background:#fff;border-radius:14px;padding:20px;box-shadow:0 2px 10px rgba(15,30,58,.06)}}
 #ch{{height:440px}}table{{border-collapse:collapse;width:100%;font-size:13px;margin-top:12px}}th,td{{border:1px solid #E3E9F3;padding:6px 8px;text-align:left}}

@@ -53,3 +53,9 @@ COPY_THRESHOLD = 0.6                                      # 建议与 AI 回复�
 
 # 教师上传的本班案例数据包（内存保存，重启后恢复为示例数据）：{"files": [(文件名, 字节)], "company": str, "time": str}
 CASE: dict = {}
+
+
+# 大屏里的图表库：先用平台自带文件（/vendor，不依赖外网），缺失时退回公共 CDN
+ECHARTS_JS = ('<script src="/vendor/echarts.min.js"></script>'
+              "<script>window.echarts||document.write('<script src=\"https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js\"><\\/script>')</script>")
+LIQUID_JS = '<script src="/vendor/echarts-liquidfill.min.js"></script>'

@@ -7,11 +7,13 @@
 <script>
 /* 图表库、Excel 库在后台加载，不阻塞页面：网络慢时页面先出来，图表随后补上 */
 (function(){
-  function add(src,cb){var s=document.createElement("script");s.src=src;s.async=true;s.onload=cb||null;document.head.appendChild(s)}
+  /* 先用平台自带的 /vendor 文件（不依赖外网），万一缺失再退回公共 CDN */
+  function add(srcs,cb){var s=document.createElement("script");s.src=srcs[0];s.async=true;s.onload=cb||null;
+    s.onerror=function(){if(srcs.length>1)add(srcs.slice(1),cb)};document.head.appendChild(s)}
   function ready(){try{if(typeof render==="function"&&!(typeof busyInput==="function"&&busyInput()))render()}catch(e){}}
-  add("https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js",function(){
-    ready();add("https://cdn.jsdelivr.net/npm/echarts-liquidfill@3.1.0/dist/echarts-liquidfill.min.js",ready)});
-  add("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
+  add(["/vendor/echarts.min.js","https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"],function(){
+    ready();add(["/vendor/echarts-liquidfill.min.js","https://cdn.jsdelivr.net/npm/echarts-liquidfill@3.1.0/dist/echarts-liquidfill.min.js"],ready)});
+  add(["/vendor/xlsx.full.min.js","https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"]);
 })();
 </script>
 <style>

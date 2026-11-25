@@ -725,7 +725,7 @@ def prefill_all() -> None:
         p = pack.get(no)
         if p:
             try:
-                p.compute()
+                p.std()
             except DataMissing:
                 log.info("任务 %s 缺少原始数据，暂不生成班级数据", no)
                 continue
@@ -1051,7 +1051,7 @@ def task_info():
     if not p:
         return {"task": t, "name": "采购分析", "pack": False}
     try:
-        std = p.compute()
+        std = p.std()
     except DataMissing as e:
         return {"task": t, "name": p.name, "pack": True, "error": str(e), "spec": p.spec(None), "kps": quiz.bank(t)["kps"]}
     return {"task": t, "name": p.name, "pack": True, "spec": p.spec(std), "kps": quiz.bank(t)["kps"]}
@@ -1077,7 +1077,7 @@ def teacher_tasks():
         p = pack.get(no)
         if p:
             try:
-                p.compute()
+                p.std()
             except DataMissing as e:
                 ready, err = False, str(e)
         out.append({"no": no, "name": name, "src": src, "kpi": kpi, "ready": ready, "error": err, "current": no == cur,
@@ -1086,7 +1086,7 @@ def teacher_tasks():
     p = pack.get(cur)
     if p:
         try:
-            m = p.compute()
+            m = p.std()
             exp = p.answers(m)
             std = {"checks": [{"name": c["name"], "standard": c["standard"], "unit": c["unit"]} for c in p.checks(m, m)],
                    "answers": [{"label": b.label, "value": exp[b.key], "unit": b.unit} for b in p.blanks]}

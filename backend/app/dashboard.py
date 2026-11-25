@@ -4,6 +4,8 @@
 """
 from __future__ import annotations
 
+from . import config
+
 import html
 import json
 
@@ -148,8 +150,8 @@ def render(m: Metrics, charts: dict, reasons: dict, version: str, wrong_keys: li
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title(m))} {html.escape(version)}</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/echarts-liquidfill@3.1.0/dist/echarts-liquidfill.min.js"></script>
+{config.ECHARTS_JS}
+{config.LIQUID_JS}
 <style>
 :root{{--bg:{T["bg"]};--panel:{T["panel"]};--line:{T["line"]};--ink:{T["ink"]};--ink2:{T["ink2"]};--hi:{T["hi"]};--warn:{T["warn"]};--r:{T["radius"]}}}
 *{{box-sizing:border-box}}html,body{{margin:0;background:{T["bgimg"]};background-color:var(--bg);color:var(--ink);
