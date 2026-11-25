@@ -51,6 +51,7 @@ class Session:
     live: bool = False                      # 已有人在这台机器上接手操作
     cls: str = ""                           # 签到时的当前班级
     task: str = "4.1"                       # 所属实训任务（按「本讲」）：4.1 采购 / 4.2 销售 / 4.3 应收账款 / 4.4 货币资金
+    look_ver: int = 0                       # 班级数据的呈现规则版本：规则更新后，旧规则生成的机器人记录会被重新生成
     created: float = field(default_factory=time.time)
     last_seen: float = field(default_factory=time.time)
     clean: CleanResult | None = None

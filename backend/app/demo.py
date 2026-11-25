@@ -411,7 +411,9 @@ def ensure(task: str, seconds: int, api: dict) -> dict | None:
         return None
     from . import quiz
     seat = config.demo_pc()
-    stale = [s for s in _task_sessions(task) if s.bot and not s.live and not (s.submitted and quiz.result(s, "post"))]
+    stale = [s for s in _task_sessions(task) if s.bot and not s.live and (
+        not (s.submitted and quiz.result(s, "post"))
+        or (task in PACK_RES and getattr(s, "look_ver", 0) < PACK_LOOK_VER))]   # 呈现规则更新过：按新规则重新生成
     for s in stale:
         store.remove(s.id, "reset")
     have = {s.name for s in _task_sessions(task)}
@@ -450,11 +452,54 @@ def _pack_answers(t, std, plan, rnd, s) -> dict:
     return ans
 
 
+# 4.2–4.4 每台机位自己的呈现要求：风格 × 突出的重点图 × 个别图表换一种画法，班里 29 台各不相同
+_PK_THEME = ["整体用深色科技风格", "整体用浅色商务风格", "整体用财报简洁风格", ""]
+# 任务书规定的图表类型 → 学生常换成的画法（有的合适，有的不够恰当，由图表要求核对和图表质量量表指出）
+_PK_ALT = {"line": ["area", "bar"], "area": ["line", "bar"], "bar": ["hbar", "line"], "hbar": ["bar", "pie"],
+           "pie": ["rose", "bar"], "rose": ["pie", "bar"], "treemap": ["pie", "hbar"], "map": ["hbar", "bar"],
+           "combo": ["bar", "line"], "pyramid": ["bar", "hbar"]}
+_PK_LOOKS: dict = {}
+PACK_LOOK_VER = 2       # 改了 _pack_look 的规则就加 1，服务器重启后自动按新规则重新生成 4.2–4.4 班级数据
+
+
+def _pk_options(t) -> tuple[list[str], list[str]]:
+    """本任务里程序确实能认出来的“突出某图”“某图用某图表”说法（按图名逐条验证，认不出的不用）"""
+    import re
+    from .pack.spec import CHART_NAMES
+    from . import style as _st
+    heros, picks = [], []
+    for r in t.reqs:
+        h = "重点突出" + r.title
+        if re.search(_st._HERO, h) and next((x.key for x in t.reqs if re.search(x.kw, h)), None) == r.key:
+            heros.append(h)
+        for alt in _PK_ALT.get(r.type, []):
+            c = f"{r.title}用{CHART_NAMES[alt]}"
+            if t.parse_charts(c) == {r.key: alt}:
+                picks.append(c)
+    return heros, picks
+
+
 def _pack_look(t, i: int) -> str:
-    rnd = random.Random(2000 + i)
-    L = t.LOOKS
-    parts = [L[i % 4], L[4 + (i * 3 + rnd.randrange(2)) % 2] if i % 3 else "", L[6 + (i * 7) % 4] if i % 4 == 1 else ""]
-    return "，".join(x for x in parts if x)
+    """第 i 台机位的呈现要求。同一任务里 29 台互不重复；不同任务各自生成"""
+    if t.no not in _PK_LOOKS:
+        heros, picks = _pk_options(t)
+        rnd = random.Random("look" + t.no)
+        seen, looks = set(), []
+        for k in range(len(config.ROSTER.get("students", [])) or 30):
+            for _ in range(200):
+                parts = [_PK_THEME[k % len(_PK_THEME)]]
+                if heros and rnd.random() < 0.75:
+                    parts.append(rnd.choice(heros))
+                n = rnd.choices([0, 1, 2], weights=[3, 4, 2])[0]
+                parts += rnd.sample(picks, min(n, len(picks)))
+                key = tuple(sorted(x for x in parts if x))
+                if key not in seen:
+                    break
+            seen.add(key)
+            looks.append("，".join(x for x in parts if x))
+        _PK_LOOKS[t.no] = looks
+    L = _PK_LOOKS[t.no]
+    return L[i % len(L)]
 
 
 def _pack_bot(i: int, name: str, gen: int, T: float, api: dict, task: str) -> None:
@@ -475,6 +520,7 @@ def _pack_bot(i: int, name: str, gen: int, T: float, api: dict, task: str) -> No
     if not wait(0.15 * rnd.random()):
         return
     s = store.create(name=name, no=f"202501{i + 1:02d}", pc=f"{i + 1:02d}号机", bot=True, task=task)
+    s.look_ver = PACK_LOOK_VER
     for rid, title, p in (("r1", PACK_RES[task], 0.9), ("r3", "指标公式与选图速查卡片", 0.75), ("r4", "原始数据包", 0.5)):
         if rnd.random() < p:
             s.log("res", f"查看资料「{title}」", rid=rid)
