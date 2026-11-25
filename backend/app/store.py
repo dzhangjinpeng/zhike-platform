@@ -198,11 +198,12 @@ def rename_class(old: str, new: str) -> None:
                 s.cls = new
 
 
-def remove_pc(pc: str) -> int:
-    """重置演示机位：只删当前班级里坐在这台机器上的学生记录，其他学生不受影响。返回删了几条。"""
+def remove_pc(pc: str, all_tasks: bool = False) -> int:
+    """重置演示机位：只删当前班级里坐在这台机器上的学生记录，其他学生不受影响。返回删了几条。
+    all_tasks=True 时 4.1–4.4 各任务里这台机器的记录一起清掉（演示机位上课前一键还原）。"""
     cur, t = config.ROSTER.get("class", ""), course.task()
     with _lock:
-        sids = [k for k, s in _sessions.items() if s.cls == cur and s.task == t and config.norm_pc(s.pc) == pc]
+        sids = [k for k, s in _sessions.items() if s.cls == cur and (all_tasks or s.task == t) and config.norm_pc(s.pc) == pc]
         for sid in sids:
             _drop(sid, "reset")
     return len(sids)

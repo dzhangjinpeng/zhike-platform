@@ -750,7 +750,7 @@ def teacher_reset():
 def demo_seat_reset():
     """只清空演示机位上的记录，学生端几秒内自动刷新、从第一步重新开始"""
     pc = config.demo_pc()
-    return {"ok": True, "pc": pc, "removed": store.remove_pc(pc)}
+    return {"ok": True, "pc": pc, "removed": store.remove_pc(pc, all_tasks=True)}
 
 
 @app.get("/api/versions/{vid}/export.xlsx")

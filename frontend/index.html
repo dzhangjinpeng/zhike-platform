@@ -2443,7 +2443,7 @@ V["t-stu"]=()=>`<div class="page-shell">
       <button class="${S.stuTab==="sum"?"on":""}" data-stab="sum">本节课总结</button>
     </div>
     <span class="sp"></span>
-    ${S.stuTab==="live"||S.stuTab==="list"?`<button class="btn sm" id="resetSeatBtn" title="只清空演示机位上的记录，其他学生不受影响；该机器上的学生端几秒内自动刷新、从第一步重新开始">${ic("play",12)}重置演示机位${T&&T.demo_pc?"（"+T.demo_pc+"）":""}</button>`:""}
+    ${S.stuTab==="live"||S.stuTab==="list"?`<button class="btn sm" id="resetSeatBtn" title="清空演示机位在各任务里的记录，其他学生不受影响；该机器上的学生端几秒内自动刷新、从第一步重新开始">${ic("play",12)}重置演示机位${T&&T.demo_pc?"（"+T.demo_pc+"）":""}</button>`:""}
     
     ${S.stuTab==="sum"?`<a class="btn pri" href="/api/teacher/report.xlsx" download>${ic("file",14)}导出全班成绩单 Excel</a>`:""}
 
@@ -3802,7 +3802,7 @@ function bind(){
   if($("#warnReset"))$("#warnReset").onclick=async()=>{await fetch("/api/teacher/warn-config",{method:"DELETE"});S.warnEdit={};toast("已恢复默认阈值");pollT(true)};
   if($("#cmpClear"))$("#cmpClear").onclick=()=>{S.cmp=[];render()};
   if($("#resetSeatBtn"))$("#resetSeatBtn").onclick=async()=>{const pc=(T&&T.demo_pc)||"演示机位";
-    if(!await askOK("重置 "+pc+"？\n只清空这台机器上的实训记录，其他学生不受影响。该机器上的学生端会在几秒内自动刷新、从第一步重新开始。"))return;
+    if(!await askOK("重置 "+pc+"？\n清空这台机器在 4.1–4.4 各任务里的实训记录，其他学生不受影响。该机器上的学生端会在几秒内自动刷新、从第一步重新开始。"))return;
     try{const r=await fetch("/api/teacher/demo-seat/reset",{method:"POST"});const j=await r.json();if(!r.ok)throw new Error(j.detail||"重置失败");
       toast(j.removed?pc+" 已重置，学生端几秒内自动刷新":pc+" 上还没有学生记录，可以直接开始");pollT(true)}catch(e){toast(e.message)}};
   if($("#demoClassBtn"))$("#demoClassBtn").onclick=async()=>{const r=await fetch("/api/teacher/demo",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({seconds:90})});const j=await r.json();toast("课堂数据生成中："+j.bots+" 个机位约 "+j.seconds+" 秒内完成实训");pollT(true)};
