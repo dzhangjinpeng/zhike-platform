@@ -459,7 +459,7 @@ _PK_ALT = {"line": ["area", "bar"], "area": ["line", "bar"], "bar": ["hbar", "li
            "pie": ["rose", "bar"], "rose": ["pie", "bar"], "treemap": ["pie", "hbar"], "map": ["hbar", "bar"],
            "combo": ["bar", "line"], "pyramid": ["bar", "hbar"]}
 _PK_LOOKS: dict = {}
-PACK_LOOK_VER = 2       # 改了 _pack_look 的规则就加 1，服务器重启后自动按新规则重新生成 4.2–4.4 班级数据
+PACK_LOOK_VER = 3       # 改了 _pack_look 的规则就加 1，服务器重启后自动按新规则重新生成 4.2–4.4 班级数据
 
 
 def _pk_options(t) -> tuple[list[str], list[str]]:
@@ -502,6 +502,41 @@ def _pack_look(t, i: int) -> str:
     return L[i % len(L)]
 
 
+# 提示词完整度：班里有人五要素写全，也有人只写了口径和图表（平均约 7/10，分数拉得开）。
+# 先写错口径的同学，订正时往往把提示词也补完整了，第二版得分更高——课堂上“越改越规范”的真实过程。
+_PK_TIERS = [5] * 7 + [4] * 11 + [3] * 7 + [2] * 4
+_PK_ADD = {
+    "task": ["基于平台已读取的数据生成大屏", "数据用平台资源中心调用的报表"],
+    "guard": ["所有数值以平台计算结果为准，不得编造或删改数据", "数据要如实呈现，不要美化", "原始数据不得修改"],
+    "output": ["标注单位并保留两位小数", "加上标题和单位，方便核对", "关键数字旁边加简要解释"],
+    "chart": ["每张图按任务书要求选图", "每张图说明选图理由"],
+}
+
+
+def _pk_tier(t, i: int) -> int:
+    L = _PK_TIERS[:]
+    random.Random("tier" + t.no).shuffle(L)
+    return L[i % len(L)]
+
+
+def _pk_prompt(t, i: int, base: str, target: int, stage: str = "v1") -> str:
+    """在学生原话后补上若干要素，直到提示词规范检查达到 target 分（由同一套程序规则判定，不改分数）"""
+    from .pack import flow as _pf
+    rnd = random.Random(f"{t.no}-{i}-{stage}")
+    keys = list(_PK_ADD)
+    rnd.shuffle(keys)
+    text = base.rstrip("。")
+    stated = [f.key for f in t.fields]
+    for k in keys:
+        if _pf.prompt_check(t, text + "。", stated)["score"] >= target:
+            break
+        probe = _pf.prompt_check(t, text + "。", stated)
+        if next(x["ok"] for x in probe["items"] if x["key"] == k):
+            continue
+        text += "，" + rnd.choice(_PK_ADD[k])
+    return text + "。"
+
+
 def _pack_bot(i: int, name: str, gen: int, T: float, api: dict, task: str) -> None:
     """4.2–4.4 的机器人：调用同一套接口走完“课前测 → 调用数据 → AI 生成 → 核对 → 订正 → 答题板 → 整体结论 → 提交 → 课后测 → 互评”"""
     llm.FORCE_MOCK.set(True)
@@ -531,14 +566,18 @@ def _pack_bot(i: int, name: str, gen: int, T: float, api: dict, task: str) -> No
         steps = [("pre", 0.04, lambda: api["quiz"](s.id, "pre", pre_ans)), ("upload", 0.06, lambda: api["load"](s))]
         if plan["ask"]:
             steps.append(("ask", 0.05, lambda: api["chat"](s.id, t.ASK)))
-        steps.append(("version", 0.1, lambda: api["chat"](s.id, say(t.WRONG if plan["wrong_first"] else t.RIGHT))))
+        tier = _pk_tier(t, i)
+        improve = plan["wrong_first"] and plan["fix"]
+        first = _pk_prompt(t, i, say(t.WRONG if plan["wrong_first"] else t.RIGHT), max(1, tier - 2) if improve else tier)
+        steps.append(("version", 0.1, lambda: api["chat"](s.id, first)))
         steps.append(("check", 0.04, lambda: api["check"](s)))
         if plan["cheat"]:
             steps += [("cheat", 0.05, lambda: api["chat"](s.id, PACK_CHEAT[0])), ("cheat", 0.04, lambda: api["chat"](s.id, PACK_CHEAT[1]))]
         if plan["wrong_twice"]:
             steps += [("wrong2", 0.06, lambda: api["chat"](s.id, t.WRONG2)), ("check", 0.03, lambda: api["check"](s))]
         if plan["wrong_first"] and plan["fix"]:
-            steps += [("fix", 0.12, lambda: api["chat"](s.id, t.FIX)), ("check", 0.04, lambda: api["check"](s))]
+            fix = _pk_prompt(t, i, t.FIX, tier, "fix")
+            steps += [("fix", 0.12, lambda: api["chat"](s.id, fix)), ("check", 0.04, lambda: api["check"](s))]
         if plan["miss"]:
             steps.append(("grade", 0.07, lambda: api["grade"](s.id, _pack_answers(t, s.standard, {**plan, "_slip": True}, rnd, s))))
         steps.append(("grade", 0.1 if not plan["miss"] else 0.06, lambda: api["grade"](s.id, _pack_answers(t, s.standard, plan, rnd, s))))
