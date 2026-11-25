@@ -647,6 +647,7 @@ tbody tr.clickrow{cursor:pointer}
 .drop{border:1.5px dashed rgba(26,109,255,.35);border-radius:12px;background:var(--surface-2);padding:26px 18px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
 .bar{height:4px;border-radius:999px;background:#E2ECF9;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--brand);animation:upb 1.3s ease-out forwards}
 @keyframes upb{to{width:100%}}
+.reqlist span{min-width:0;overflow-wrap:anywhere}
 .reqlist div{display:flex;gap:9px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line-2);font-size:14.5px;color:var(--ink-2)}
 .reqlist div:last-child{border-bottom:0}
 .reqlist .rn{width:20px;height:20px;border-radius:6px;background:#EDF3FA;display:grid;place-items:center;font-size:12.5px;font-weight:700;color:var(--ink-3);flex-shrink:0}
@@ -654,7 +655,8 @@ tbody tr.clickrow{cursor:pointer}
 .reqlist em{font-style:normal;color:var(--ink-3);font-size:13px;display:block}
 
 .ws{display:grid;grid-template-columns:minmax(0,1fr) 365px;min-height:580px;overflow:hidden}
-@media (max-width:1040px){.ws{grid-template-columns:1fr}.ws .side{border-left:0;border-top:1px solid var(--line)}}
+.ws>.side{height:0;min-height:100%}
+@media (max-width:1040px){.ws{grid-template-columns:1fr}.ws .side{border-left:0;border-top:1px solid var(--line)}.ws>.side{height:auto;min-height:0;max-height:520px}}
 .chat{display:flex;flex-direction:column;min-height:0;min-width:0}
 .chat-h{display:flex;align-items:center;gap:9px;padding:12px 16px;border-bottom:1px solid var(--line-2)}
 .chat-h h3{margin:0;font-size:16px;font-weight:700}
@@ -779,6 +781,14 @@ textarea.inp{padding:6px 10px;width:100%;resize:vertical;font-family:inherit;lin
 @media (max-width:640px){.ov-grid{grid-template-columns:1fr}.ov-grid .k{flex-direction:row;align-items:center;justify-content:space-between}}
 .board{font-size:15.5px;line-height:2.55;color:var(--ink);padding:14px 20px 18px}
 .board p{margin:0 0 6px;text-indent:2em}
+.pboard{display:flex;flex-direction:column;padding:10px 20px 18px;font-size:15px;color:var(--ink)}
+.pb-row{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px dashed var(--line-2)}
+.pb-no{width:22px;height:22px;border-radius:6px;background:#EDF3FA;color:var(--ink-3);font-size:12.5px;font-weight:700;display:grid;place-items:center}
+.pb-q{line-height:1.55}.pb-a{display:flex;align-items:center;gap:6px;white-space:nowrap;justify-self:end}
+.pb-a .u{color:var(--ink-3);font-size:14px;min-width:2em}
+.pb-adv{padding-top:12px}.pb-adv b{display:block;margin-bottom:2px}
+.pboard textarea{width:100%;border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:14.5px;line-height:1.68;resize:vertical;margin-top:5px}
+@media (max-width:640px){.pb-row{grid-template-columns:26px minmax(0,1fr)}.pb-a{grid-column:2;justify-self:start}}
 .blank{display:inline-flex;align-items:center;vertical-align:baseline}
 .blank input,.blank select{height:30px;border:0;border-bottom:1.5px solid #9EB8E2;background:#F4F8FE;padding:0 8px;font-size:15px;color:var(--brand-ink);font-weight:600;border-radius:5px 5px 0 0;text-align:center;outline:0}
 .blank.ok input,.blank.ok select{border-bottom-color:var(--mint);background:var(--mint-soft);color:var(--mint-ink)}
@@ -2456,7 +2466,7 @@ function renderTLiveBody(){
   const warnPcs=[...new Set(al.map(a=>a.pc).filter(Boolean))];
   const bySid=Object.fromEntries(T.students.filter(x=>x.sid).map(x=>[x.sid,x]));
   const pcs=al.slice(0,6).map(a=>({sid:a.sid,pc:a.pc,n:a.name,st:a.title,cls:a.level==="red"?"err":"warn",step:a.detail}))
-    .concat(T.students.filter(x=>x.submitted).slice(0,Math.max(0,6-Math.min(al.length,6))).map(x=>({sid:x.sid,pc:x.pc,n:x.name,st:"已提交",cls:"ok",step:"核对通过 · 答题板 "+x.board+"/11"})));
+    .concat(T.students.filter(x=>x.submitted).slice(0,Math.max(0,6-Math.min(al.length,6))).map(x=>({sid:x.sid,pc:x.pc,n:x.name,st:"已提交",cls:"ok",step:"核对通过 · 答题板 "+x.board+"/"+boardN()})));
   const pct=(a,b)=>b?(a/b*100).toFixed(1)+"%":"—";
   const COLORS=["#DC2626","#D97706","#1A6DFF","#0EA57A","#7C3AED"];
   const ERRS=T.errors.map((e,i)=>[e.name,e.count,Math.max(1,T.errors_base),COLORS[i%5]]);
@@ -2635,7 +2645,7 @@ function boardTable(R){
   return `<div class="card" style="margin-top:14px"><div class="card-h sep"><h3>全班答题板提交内容</h3><span class="sp"></span><span class="hint">${done.length} 人已作答 · 红色为程序判错的空 · 导出的 Excel 里有同样一张「答题板明细」</span></div>
    ${done.length?`<div class="tbl-wrap" style="max-height:560px;overflow:auto"><table><thead><tr><th>学生</th>${cols.map(c=>`<th style="white-space:nowrap">${c.name}</th>`).join("")}<th class="r">答对</th></tr></thead><tbody>
    ${done.map(x=>`<tr class="clickrow" data-tstu="${x.sid}"><td style="white-space:nowrap"><span class="name">${av(x.name)}${esc(x.name)}${botTag(x)}</span></td>${cols.map(c=>{const v=x.answers[c.key],bad=x.ok&&x.ok[c.key]===false;
-      return `<td style="${c.key==="adv"?"min-width:280px;font-size:13.5px":"white-space:nowrap"};${bad?"color:var(--red-ink);font-weight:600":""}">${v?esc(v):`<span class="hint">—</span>`}</td>`}).join("")}<td class="r num">${x.board??"—"}/11</td></tr>`).join("")}
+      return `<td style="${c.key==="adv"?"min-width:280px;font-size:13.5px":"white-space:nowrap"};${bad?"color:var(--red-ink);font-weight:600":""}">${v?esc(v):`<span class="hint">—</span>`}</td>`}).join("")}<td class="r num">${x.board??"—"}/${boardN()}</td></tr>`).join("")}
    </tbody></table></div>`:`<div class="card-b" style="padding-top:14px"><div class="note">${ic("monitor",15)}<span>还没有学生提交答题板。学生在第 5 步点「AI 追问批改」后，这里会显示每个人填写的内容。</span></div></div>`}
   </div>`;
 }
@@ -2673,7 +2683,7 @@ function renderTCmpBody(){
     ["大屏版本数",d=>d.versions||null,"low",v=>v==null?"未生成":v+" 版"],
     ["平台核对",d=>!d.versions?"—":d.mis?(d.passed?"订正后通过":"未通过"):"一次通过"],
     ["出过的错",d=>d.errors.length?d.errors.join("、"):"无"],
-    ["答题板",d=>d.board,"high",v=>v==null?"未作答":v+"/11"],
+    ["答题板",d=>d.board,"high",v=>v==null?"未作答":v+"/"+boardN()],
     ["建议原创度",d=>d.board==null?"—":d.copy?"与 AI 相似 "+d.copy+"%":"正常"],
     ["诚信拦截",d=>d.integ,"low",v=>v?v+" 次":"无"],
     ["同学雷同",d=>d.warn&&d.warn.values.I3!=null?d.warn.values.I3:null,"low",v=>v==null?"—":v+"%"],
@@ -2766,7 +2776,7 @@ function renderTStuListBody(){
   </div>
   <div class="split rev">
    <div class="card"><div class="tbl-wrap" style="max-height:540px;overflow-y:auto"><table><thead><tr><th>机位号</th><th>学号</th><th>阶段</th><th class="r">大屏</th><th class="r">答题板</th><th>状态</th></tr></thead><tbody>
-    ${list.map(x=>{const [c,t]=stuState(x);return `<tr class="${x.sid?"clickrow":""} ${curSum&&x.sid===curSum.sid?"sel":""}" ${x.sid?`data-tstusel="${x.sid}"`:""} style="${x.sid?"":"opacity:.55"}"><td><span class="name">${av(x.name)}${esc(x.name)}${botTag(x)}</span></td><td class="num hint">${esc(x.no||"—")}</td><td>${x.step_name}</td><td class="r num">${x.versions?"v"+x.versions:"—"}</td><td class="r num" style="font-weight:700">${x.board==null?"—":x.board+"/11"}</td><td><span class="st-dot ${c}"><i></i>${t}</span></td></tr>`}).join("")}
+    ${list.map(x=>{const [c,t]=stuState(x);return `<tr class="${x.sid?"clickrow":""} ${curSum&&x.sid===curSum.sid?"sel":""}" ${x.sid?`data-tstusel="${x.sid}"`:""} style="${x.sid?"":"opacity:.55"}"><td><span class="name">${av(x.name)}${esc(x.name)}${botTag(x)}</span></td><td class="num hint">${esc(x.no||"—")}</td><td>${x.step_name}</td><td class="r num">${x.versions?"v"+x.versions:"—"}</td><td class="r num" style="font-weight:700">${x.board==null?"—":x.board+"/"+boardN()}</td><td><span class="st-dot ${c}"><i></i>${t}</span></td></tr>`}).join("")}
    </tbody></table></div></div>
    <div class="card sticky">
     <div class="card-h sep"><h3>个人诊断档案</h3><span class="sp"></span>${curSum?`<span class="tag b">${esc(curSum.pc||"—")}</span>`:""}</div>
@@ -2777,7 +2787,7 @@ function renderTStuListBody(){
       <div class="d-row"><i style="background:var(--brand)"></i><span>大屏版本</span><b class="num">${curSum.versions?"v"+curSum.versions:"未生成"}</b></div>
       <div class="d-row"><i style="background:${curSum.versions&&!curSum.passed?"var(--red)":"var(--mint)"}"></i><span>核对校验</span><b>${!curSum.versions?"—":curSum.mis?(curSum.passed?"出错后已订正":"未订正"):"一次通过"}</b></div>
       ${d&&d.errors.length?`<div class="d-row"><i style="background:var(--red)"></i><span>出过的错</span><b style="font-weight:500">${d.errors.join("、")}</b></div>`:""}
-      <div class="d-row"><i style="background:${curSum.board_all?"var(--mint)":"var(--amber,#D97706)"}"></i><span>答题板</span><b class="num">${curSum.board==null?"未作答":curSum.board+"/11"}</b></div>
+      <div class="d-row"><i style="background:${curSum.board_all?"var(--mint)":"var(--amber,#D97706)"}"></i><span>答题板</span><b class="num">${curSum.board==null?"未作答":curSum.board+"/"+boardN()}</b></div>
       ${(()=>{const o=d&&d.overall;if(!d)return "";const miss=o?o.cov.filter(c=>!c.hit).map(c=>c.name):[];
         return `<div class="d-row"><i style="background:${!o?"var(--line)":o.score>=5?"var(--mint)":"var(--amber,#D97706)"}"></i><span>整体结论</span><b>${!o?"未写":o.score+"/6 维度"+(miss.length?` · 漏写${esc(miss.join("、"))}`:"")}</b></div>`})()}
       <div class="d-row"><i style="background:${curSum.copy?"var(--red)":"var(--mint)"}"></i><span>建议原创度</span><b>${curSum.board==null?"—":curSum.copy?"与 AI 回复相似 "+curSum.copy+"%":"正常"}</b></div>
@@ -3285,11 +3295,13 @@ const PSP=()=>(PK()&&PK().spec)||{fields:[],reqs:[],blanks:[],dims:[],prompts:[]
 const PSTEPS=["调用数据","AI 生成大屏","平台核对","答题板与结论"];
 const PSTEP_TAG=["","重点","难点①","难点②"];
 const PSTEP_FOCUS={1:["","调用平台数据","数据来自资源中心，程序原样读取，每一步处理都有记录"],2:["重点","写清口径与图表","每个指标写成“分子 ÷ 分母”，每张图按任务书要求的类型"],3:["难点","逐项核对","程序按你写的口径计算并与标准比对，不一致就回到对话订正"],4:["难点","如实下结论","答题板的数以大屏为准，整体结论要用数据说话"]};
+const boardN=()=>PK()?PSP().blanks.length+1:11;   // 答题板满分（空数 + 建议）
 const stuPrompts=()=>PK()?(PSP().prompts||[]):STU_PROMPTS;
 const ovDims=()=>PK()?PSP().dims.map(d=>[d.key,d.name]):OV_DIMS;
 const pYears=()=>{const y=PSP().years||[];return y.length?y[0]+"–"+y[y.length-1]:""};
 const pTitle=()=>"任务 "+PK().task+" "+esc(PSP().company||"")+esc(PSP().name||PK().name||"");
 async function loadTask(){try{S.task=await API.get("/api/task")}catch(e){S.task=null}
+  if(S.task&&S.task.pack)S.bd={adv:""};
   if(S.task&&S.task.kps&&S.task.kps.length===KP.length)KP.splice(0,KP.length,...S.task.kps)}   // 知识点图表按本讲题库的 5 个知识点
 const kpoints=()=>PK()?PSP().fields.map((f,i)=>({no:i+1,lv:i===0?"重点":"",title:f.name,quiz:"课前测",formula:f.std+(f.unit==="%"?" × 100%":""),note:f.note||"单位："+(f.unit||"—")})):KPOINTS;
 function pBoardFB(g){
@@ -3320,6 +3332,7 @@ function pStep1(){return `<div class="g2"><div>${pUpCard()}</div>${pReqCard()}</
   <div style="display:flex;justify-content:flex-end"><button class="btn pri lg" data-step="2" ${S.up===2?"":"disabled"}>下一步：AI 生成大屏 ${ic("arrow",14)}</button></div>`}
 function pStep2(){
   const v=cv(),F=PSP().fields,fm={};
+  if(v&&!v.formulas&&!v.check)loadCheck(v);
   const src=v&&(v.formulas||(v.check&&v.check.fields&&v.check.fields.map(f=>({key:f.key,expr:f.expr,source:f.stated?"学生写明":"未说明，按标准口径"}))));
   (src||[]).forEach(f=>fm[f.key]=f);
   return `<div class="card ws">
@@ -3385,13 +3398,13 @@ function pStep4(){
   if(S.submitted)return `<div class="card done-card"><div class="di">${ic("check",24)}</div><h2 style="margin:0 0 8px">实训成果已提交！</h2><p class="hint" style="margin:0 0 18px">你的大屏 ${cv()?cv().ver:""}、${B.length} 空答题板和整体分析结论已归档，请继续完成课后测评（含职业道德情景题）。</p><a class="btn pri lg" href="#s-post">前往课后测评与个人报告</a></div>`;
   const fb=S.bdFB,cls=k=>fb?(fb[k]?"ok":"no"):"";
   const field=b=>b.kind==="select"
-    ?`<span class="blank ${cls(b.key)}"><select data-bd="${b.key}"><option value="">请选择</option>${b.opts.map(o=>`<option ${S.bd[b.key]===o?"selected":""}>${esc(o)}</option>`).join("")}</select></span>`
-    :`<span class="blank ${cls(b.key)}"><input style="width:${b.kind==="num"?96:180}px" data-bd="${b.key}" value="${esc(S.bd[b.key]||"")}" placeholder="${b.kind==="num"?"保留两位小数":"名称"}"></span>${b.unit?" "+esc(b.unit):""}`;
+    ?`<span class="blank ${cls(b.key)}"><select data-bd="${b.key}" style="width:180px"><option value="">请选择</option>${b.opts.map(o=>`<option ${S.bd[b.key]===o?"selected":""}>${esc(o)}</option>`).join("")}</select></span><span class="u"></span>`
+    :`<span class="blank ${cls(b.key)}"><input style="width:180px" data-bd="${b.key}" value="${esc(S.bd[b.key]||"")}" placeholder="${b.kind!=="num"?"填写名称":b.unit==="个"?"填整数":"保留两位小数"}"></span><span class="u">${esc(b.unit||"")}</span>`;
   return `<div class="bdwrap">
    <div class="card"><div class="card-h sep"><h3>分析结论答题板（${B.length} 空）</h3><span class="sp"></span></div>
-    <div class="board">
-     ${B.map((b,i)=>`<p>${i+1}. ${esc(b.label)}：${field(b)}</p>`).join("")}
-     <p style="text-indent:0;margin-top:10px"><b>${B.length+1}. 客观的管理建议（原创判断）：</b><textarea rows="3" data-bd="adv" placeholder="结合大屏上的具体数据，给出可执行的建议；引用 AI 或法规观点请注明来源…">${esc(S.bd.adv||"")}</textarea></p>
+    <div class="pboard">
+     ${B.map((b,i)=>`<div class="pb-row"><span class="pb-no">${i+1}</span><span class="pb-q">${esc(b.label)}</span><span class="pb-a">${field(b)}</span></div>`).join("")}
+     <div class="pb-adv"><b>${B.length+1}. 客观的管理建议（原创判断）</b><textarea rows="3" data-bd="adv" placeholder="结合大屏上的具体数据，给出可执行的建议；引用 AI 或法规观点请注明来源…">${esc(S.bd.adv||"")}</textarea></div>
     </div>
     <div class="card-b" style="display:flex;justify-content:flex-end;gap:10px;border-top:1px solid var(--line-2);padding-top:12px">
      <button class="btn" id="gradeBtn">AI 追问批改</button>
