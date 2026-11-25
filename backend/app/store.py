@@ -15,7 +15,7 @@ import time
 import uuid
 from dataclasses import MISSING, dataclass, field, fields
 
-from . import config
+from . import config, course
 from .cleaning import CleanResult
 from .compute import Metrics
 
@@ -50,6 +50,7 @@ class Session:
     bot: bool = False                       # 班级数据自动生成的学生
     live: bool = False                      # 已有人在这台机器上接手操作
     cls: str = ""                           # 签到时的当前班级
+    task: str = "4.1"                       # 所属实训任务（按「本讲」）：4.1 采购 / 4.2 销售 / 4.3 应收账款 / 4.4 货币资金
     created: float = field(default_factory=time.time)
     last_seen: float = field(default_factory=time.time)
     clean: CleanResult | None = None
@@ -146,9 +147,9 @@ def autosave_loop(stop: threading.Event, every: float = 20) -> None:
         save()
 
 
-def create(name: str = "", no: str = "", pc: str = "", bot: bool = False) -> Session:
+def create(name: str = "", no: str = "", pc: str = "", bot: bool = False, task: str | None = None) -> Session:
     s = Session(id=uuid.uuid4().hex[:12], name=name or "未命名学生", no=no, pc=pc, bot=bot,
-                cls=config.ROSTER.get("class", ""))
+                cls=config.ROSTER.get("class", ""), task=task or course.task())
     s.log("join", f"进入实训（{s.pc or '未填机位'}）")
     with _lock:
         _sessions[s.id] = s
@@ -160,10 +161,10 @@ def get(sid: str) -> Session | None:
 
 
 def all_sessions(every: bool = False) -> list[Session]:
-    """默认只返回当前班级的学生；every=True 返回所有班级。"""
-    cur = config.ROSTER.get("class", "")
+    """默认只返回当前班级、本讲任务的学生；every=True 返回所有班级、所有任务。"""
+    cur, t = config.ROSTER.get("class", ""), course.task()
     with _lock:
-        return [s for s in _sessions.values() if every or s.cls == cur]
+        return [s for s in _sessions.values() if every or (s.cls == cur and s.task == t)]
 
 
 # 被删掉的会话记下原因，学生端据此决定：老师重置 → 刷新重来；被同机位的新页面顶替 → 停下提示，不再自动重连（避免两个页面互相顶来顶去）
@@ -183,10 +184,10 @@ def _drop(sid: str, reason: str) -> None:
 
 
 def clear() -> None:
-    """清空当前班级的课堂数据，其他班级不受影响。"""
-    cur = config.ROSTER.get("class", "")
+    """清空当前班级本讲任务的课堂数据，其他班级、其他任务不受影响。"""
+    cur, t = config.ROSTER.get("class", ""), course.task()
     with _lock:
-        for sid in [k for k, s in _sessions.items() if s.cls == cur]:
+        for sid in [k for k, s in _sessions.items() if s.cls == cur and s.task == t]:
             _drop(sid, "reset")
 
 
@@ -199,9 +200,9 @@ def rename_class(old: str, new: str) -> None:
 
 def remove_pc(pc: str) -> int:
     """重置演示机位：只删当前班级里坐在这台机器上的学生记录，其他学生不受影响。返回删了几条。"""
-    cur = config.ROSTER.get("class", "")
+    cur, t = config.ROSTER.get("class", ""), course.task()
     with _lock:
-        sids = [k for k, s in _sessions.items() if s.cls == cur and config.norm_pc(s.pc) == pc]
+        sids = [k for k, s in _sessions.items() if s.cls == cur and s.task == t and config.norm_pc(s.pc) == pc]
         for sid in sids:
             _drop(sid, "reset")
     return len(sids)

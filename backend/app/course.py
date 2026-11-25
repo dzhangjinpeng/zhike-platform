@@ -111,3 +111,18 @@ def save(name: str, outline: str, current: str) -> dict:
         PATH.write_text(json.dumps({"name": (name or "").strip()[:30], "outline": outline.strip(), "current": current},
                                    ensure_ascii=False, indent=1), encoding="utf-8")
     return info()
+
+
+# 已做成完整实训的任务：本讲是其中之一时，学生端、教师端、班级数据都切到这个任务；其他讲次沿用 4.1
+TASKS = ("4.1", "4.2", "4.3", "4.4")
+_cache = {"mt": None, "cur": "4.1"}
+
+
+def task() -> str:
+    try:
+        mt = (str(PATH), PATH.stat().st_mtime_ns)
+    except OSError:
+        mt = (str(PATH), 0)
+    if _cache["mt"] != mt:
+        _cache.update(mt=mt, cur=info()["current"])
+    return _cache["cur"] if _cache["cur"] in TASKS else "4.1"

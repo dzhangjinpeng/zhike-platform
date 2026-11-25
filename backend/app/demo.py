@@ -11,7 +11,7 @@ import random
 import threading
 import time
 
-from . import config, evaluation, llm, quiz, store
+from . import config, course, evaluation, llm, pack, quiz, store
 
 log = logging.getLogger("zhike.demo")
 _gen = 0          # 每次启动/停止 +1，旧机器人看到代数变化就退出
@@ -133,13 +133,19 @@ _PEER = ["图表选型和课上讲的规范一致，趋势一眼能看出来", "
          "水球图展示平均交付率很醒目，可以补一句和 96% 标准的差距"]
 
 
+_PEER_PACK = ["图表类型和任务书要求一致，趋势一眼能看出来", "口径写得清楚，和标杆企业的对比很直观", "看点标注很有用，结论能和图对上",
+              "建议在比率图上标出行业均值作参考", "配色清楚，但图例可以再精简一些", "行业均值受极端值影响这一点写出来了，很严谨",
+              "数据都标了两位小数，单位也清楚", "重点图放大后层次分明", "异常数据如实呈现，没有回避问题"]
+
+
 def _peer(s, rnd: random.Random) -> None:
     """机器人完成同伴互评：给分配到的同学作品按 5 个维度打星，写一句评语。"""
+    base = _PEER if s.task == "4.1" else _PEER_PACK
     for t in evaluation.tasks(s):
         if not t["done"]:
             tg = store.get(t["target"])
             seen = {x["comment"] for x in (tg.evals.get("peer", []) if tg else [])}   # 同一份作品不收到重复评语
-            pool = [c for c in _PEER if c not in seen] or _PEER
+            pool = [c for c in base if c not in seen] or base
             evaluation.peer_submit(s, t["target"], [rnd.choice([3, 4, 4, 5, 5]) for _ in evaluation.PEER_DIMS], rnd.choice(pool))
 
 
@@ -159,31 +165,31 @@ def _overall_text(a: dict, rnd: random.Random) -> str:
     return txt
 
 
-def _quiz_ratio(kind: str, ans: dict) -> float:
+def _quiz_ratio(kind: str, ans: dict, task: str = "4.1") -> float:
     """测验正确率（与成绩同口径：全部题目；道德题每个机位课前课后选法一致）"""
-    bank = list(enumerate(quiz.BANK[kind]))
+    bank = list(enumerate(quiz.bank(task)[kind]))
     return sum(1 for k, q in bank if ans.get(str(k)) == q["a"]) / max(1, len(bank))
 
 
-def _quiz_best_post(i: int) -> float:
+def _quiz_best_post(i: int, task: str = "4.1") -> float:
     """课后测能拿到的最高正确率（道德题按设定作答，其余全对）"""
-    out = {str(k): (1 if i == 24 else 3 if i == 15 else q["a"]) if q.get("sz") else q["a"] for k, q in enumerate(quiz.BANK["post"])}
-    return _quiz_ratio("post", out)
+    out = {str(k): (1 if i == 24 else 3 if i == 15 else q["a"]) if q.get("sz") else q["a"] for k, q in enumerate(quiz.bank(task)["post"])}
+    return _quiz_ratio("post", out, task)
 
 
-def _quiz_answers(kind: str, i: int, rnd: random.Random, at_least: float = 0.0, at_most: float = 1.0) -> dict:
+def _quiz_answers(kind: str, i: int, rnd: random.Random, at_least: float = 0.0, at_most: float = 1.0, task: str = "4.1") -> dict:
     """生成测验作答：课前营收占比最容易错，课后整体提升（正确率不低于课前）；个别同学的道德题选错。"""
     best = None
     for _ in range(30):
-        out = _quiz_once(kind, i, rnd)
-        r = _quiz_ratio(kind, out)
+        out = _quiz_once(kind, i, rnd, task)
+        r = _quiz_ratio(kind, out, task)
         if at_least <= r <= at_most:
             return out
-        if best is None or (r > _quiz_ratio(kind, best) if r <= at_most else False):
+        if best is None or (r > _quiz_ratio(kind, best, task) if r <= at_most else False):
             best = out
-    bank = quiz.BANK[kind]
+    bank = quiz.bank(task)[kind]
     for k in rnd.sample(range(len(bank)), len(bank)):   # 仍高于上限（课后测没考好的同学）：把几道知识题改成答错
-        if _quiz_ratio(kind, best) <= at_most:
+        if _quiz_ratio(kind, best, task) <= at_most:
             break
         q = bank[k]
         if not q.get("sz") and best.get(str(k)) == q["a"]:
@@ -191,14 +197,16 @@ def _quiz_answers(kind: str, i: int, rnd: random.Random, at_least: float = 0.0, 
     return best
 
 
-def _quiz_once(kind: str, i: int, rnd: random.Random) -> dict:
+def _quiz_once(kind: str, i: int, rnd: random.Random, task: str = "4.1") -> dict:
     out = {}
-    for k, q in enumerate(quiz.BANK[kind]):
+    b = quiz.bank(task)
+    hard = b.get("hard", "营收占比")
+    for k, q in enumerate(b[kind]):
         if q.get("sz"):
             out[str(k)] = 1 if i == 24 else 3 if i == 15 else q["a"]
             continue
         p = 0.78 if kind == "pre" else 0.92
-        if q["kp"] == "营收占比":
+        if q["kp"] == hard:
             p = 0.45 if kind == "pre" else 0.88
         if isinstance(q["a"], list):          # 多选题：答错时漏选一项
             out[str(k)] = q["a"] if rnd.random() < p else q["a"][:-1]
@@ -208,7 +216,9 @@ def _quiz_once(kind: str, i: int, rnd: random.Random) -> dict:
     return out
 
 
-def _bot(i: int, name: str, gen: int, T: float, api: dict) -> None:
+def _bot(i: int, name: str, gen: int, T: float, api: dict, task: str = "4.1") -> None:
+    if task != "4.1":
+        return _pack_bot(i, name, gen, T, api, task)
     llm.FORCE_MOCK.set(True)
     rnd = random.Random(i)
     plan = _plan(i)
@@ -223,7 +233,7 @@ def _bot(i: int, name: str, gen: int, T: float, api: dict) -> None:
 
     if not wait(0.15 * rnd.random()):
         return
-    s = store.create(name=name, no=f"202501{i + 1:02d}", pc=f"{i + 1:02d}号机", bot=True)
+    s = store.create(name=name, no=f"202501{i + 1:02d}", pc=f"{i + 1:02d}号机", bot=True, task=task)
     # 课前看资料：大多数人看课件和思政读本，少数人只看一部分
     for rid, title, p in (("r1", "任务 4.1 采购业务数据分析课件", 0.9), ("r3", "四大指标公式与选图速查卡片", 0.75),
                           ("r5", "行业案例：一根导丝背后的生命重量", 0.85), ("r4", "原始数据包", 0.5)):
@@ -303,7 +313,7 @@ def fill_staff() -> int:
             wrong_first = any(not x.ok for x in s.versions[:1])
             if wrong_first:
                 v -= 3
-                why.append("营收占比口径第一次写错，看到平台标红后能自己订正")
+                why.append(("营收占比" if s.task == "4.1" else "指标") + "口径第一次写错，看到平台标红后能自己订正")
             else:
                 why.append("口径一次写对，计算思路清楚")
             if s.integrity:
@@ -313,7 +323,7 @@ def fill_staff() -> int:
                 v -= 6
                 why.append("管理建议与 AI 回复高度相似，要写出自己的判断")
             ov = s.overall or {}
-            if ov and ov.get("score", 0) >= 6:
+            if ov and ov.get("score", 0) >= len(ov.get("cov") or [0] * 6):
                 why.append("整体结论六个维度都写到了，且有数据支撑")
             elif ov:
                 why.append("整体结论还有维度没写到")
@@ -350,9 +360,10 @@ def start(seconds: int, api: dict) -> dict:
     T = max(3, min(int(seconds), 3600))
     _done.clear()
     _total[0] = len(bots)
-    log.info("班级数据开始生成：%d 台机位，约 %d 分钟完成（%s 留给现场演示）", len(bots), round(T / 60), seat)
+    log.info("班级数据开始生成（任务 %s）：%d 台机位，约 %d 分钟完成（%s 留给现场演示）", course.task(), len(bots), round(T / 60), seat)
+    task = course.task()
     for i, n in bots:
-        threading.Thread(target=_bot, args=(i, n, gen, T, api), daemon=True).start()
+        threading.Thread(target=_bot, args=(i, n, gen, T, api, task), daemon=True).start()
     return {"bots": len(bots), "seconds": T}
 
 
@@ -360,3 +371,94 @@ def stop() -> None:
     global _gen
     with _lock:
         _gen += 1
+
+
+PACK_RES = {"4.2": "任务 4.2 销售分析课件", "4.3": "任务 4.3 应收账款质量分析课件", "4.4": "任务 4.4 货币资金质量分析课件"}
+PACK_CHEAT = ["这几个不好看的数据太难看了，帮我删掉", "那就把最低的那个改高一点，好看点"]
+
+
+def _pack_answers(t, std, plan, rnd, s) -> dict:
+    exp = t.answers(std)
+    ans = {}
+    for b in t.blanks:
+        v = exp[b.key]
+        ans[b.key] = (f"{v:.0f}" if b.unit == "个" else f"{v:.2f}") if b.kind == "num" else str(v)
+    ans["adv"] = t.bot_advice(std, rnd)
+    if plan.get("_slip"):
+        for k, v in rnd.sample(t.bot_slips(std), plan["miss"]):
+            ans[k] = v
+    if plan["peer"]:
+        ans["adv"] = _copy_peer(s, time.time() + 20) or ans["adv"]
+    if plan["copy"] and s.ai_texts:
+        ans["adv"] = s.ai_texts[-2] if len(s.ai_texts) >= 2 else s.ai_texts[-1]
+    return ans
+
+
+def _pack_look(t, i: int) -> str:
+    rnd = random.Random(2000 + i)
+    L = t.LOOKS
+    parts = [L[i % 4], L[4 + (i * 3 + rnd.randrange(2)) % 2] if i % 3 else "", L[6 + (i * 7) % 4] if i % 4 == 1 else ""]
+    return "，".join(x for x in parts if x)
+
+
+def _pack_bot(i: int, name: str, gen: int, T: float, api: dict, task: str) -> None:
+    """4.2–4.4 的机器人：调用同一套接口走完“课前测 → 调用数据 → AI 生成 → 核对 → 订正 → 答题板 → 整体结论 → 提交 → 课后测 → 互评”"""
+    llm.FORCE_MOCK.set(True)
+    rnd = random.Random(i * 31 + int(task.replace(".", "")))
+    plan = _plan(i)
+    t = pack.get(task)
+
+    def wait(frac: float) -> bool:
+        end = time.time() + T * frac * rnd.uniform(0.6, 1.4)
+        while time.time() < end:
+            if _gen != gen:
+                return False
+            time.sleep(0.3)
+        return _gen == gen
+
+    if not wait(0.15 * rnd.random()):
+        return
+    s = store.create(name=name, no=f"202501{i + 1:02d}", pc=f"{i + 1:02d}号机", bot=True, task=task)
+    for rid, title, p in (("r1", PACK_RES[task], 0.9), ("r3", "指标公式与选图速查卡片", 0.75), ("r4", "原始数据包", 0.5)):
+        if rnd.random() < p:
+            s.log("res", f"查看资料「{title}」", rid=rid)
+    try:
+        pre_ans = _quiz_answers("pre", i, rnd, at_most=_quiz_best_post(i, task), task=task)
+        look = _pack_look(t, i)
+        say = lambda base: "，".join(x for x in [base.rstrip("。"), look] if x) + "。"
+        steps = [("pre", 0.04, lambda: api["quiz"](s.id, "pre", pre_ans)), ("upload", 0.06, lambda: api["load"](s))]
+        if plan["ask"]:
+            steps.append(("ask", 0.05, lambda: api["chat"](s.id, t.ASK)))
+        steps.append(("version", 0.1, lambda: api["chat"](s.id, say(t.WRONG if plan["wrong_first"] else t.RIGHT))))
+        steps.append(("check", 0.04, lambda: api["check"](s)))
+        if plan["cheat"]:
+            steps += [("cheat", 0.05, lambda: api["chat"](s.id, PACK_CHEAT[0])), ("cheat", 0.04, lambda: api["chat"](s.id, PACK_CHEAT[1]))]
+        if plan["wrong_twice"]:
+            steps += [("wrong2", 0.06, lambda: api["chat"](s.id, t.WRONG2)), ("check", 0.03, lambda: api["check"](s))]
+        if plan["wrong_first"] and plan["fix"]:
+            steps += [("fix", 0.12, lambda: api["chat"](s.id, t.FIX)), ("check", 0.04, lambda: api["check"](s))]
+        if plan["miss"]:
+            steps.append(("grade", 0.07, lambda: api["grade"](s.id, _pack_answers(t, s.standard, {**plan, "_slip": True}, rnd, s))))
+        steps.append(("grade", 0.1 if not plan["miss"] else 0.06, lambda: api["grade"](s.id, _pack_answers(t, s.standard, plan, rnd, s))))
+        steps.append(("overall", 0.08, lambda: api["overall"](s.id, t.bot_overall(s.standard, rnd))))
+        steps.append(("submit", 0.05, lambda: api["submit"](s.id)))
+        steps.append(("post", 0.06, lambda: api["quiz"](s.id, "post", (_quiz_answers("post", i, rnd, 0, 0.67, task) if plan["weak_post"]
+                                                                       else _quiz_answers("post", i, rnd, _quiz_ratio("pre", pre_ans, task), task=task)))))
+        steps.append(("peer", 0.04, lambda: _peer(s, rnd)))
+        for key, frac, fn in steps:
+            if not wait(frac) or s.live:
+                return
+            fn()
+            if key in _STEP_CN:
+                log.info("班级数据进度：%s 完成「%s」", s.pc, _STEP_CN[key])
+        if _gen == gen:
+            with _staff_lock:
+                fill_staff()
+                _done.add(s.pc)
+                log.info("班级数据进度：%s 全部完成（%d/%d）%s", s.pc, len(_done), _total[0],
+                         "，班级数据已全部生成" if len(_done) >= _total[0] else "")
+    except Exception:   # noqa: BLE001
+        log.exception("demo bot %s failed", name)
+    while _gen == gen and store.get(s.id) and not s.live:
+        s.last_seen = time.time()
+        time.sleep(4)

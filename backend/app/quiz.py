@@ -6,8 +6,19 @@ import time
 
 from . import config, store
 
-BANK = json.loads((config.DATA / "quiz.json").read_text(encoding="utf-8"))
+BANK = json.loads((config.DATA / "quiz.json").read_text(encoding="utf-8"))   # 任务 4.1
 KPS = BANK["kps"]
+_BANKS = {"4.1": BANK}
+
+
+def bank(task: str | None = None) -> dict:
+    """按任务取题库：4.1 用 quiz.json，4.2–4.4 用 quiz_4.x.json；不传任务时取「本讲」"""
+    from . import course
+    t = task or course.task()
+    if t not in _BANKS:
+        p = config.DATA / f"quiz_{t}.json"
+        _BANKS[t] = json.loads(p.read_text(encoding="utf-8")) if p.exists() else BANK
+    return _BANKS[t]
 KINDS = ("pre", "post")
 
 
@@ -28,9 +39,9 @@ def _advice(s, weak: list[str]) -> str:
         return f"{who} 课后测仍错「{'、'.join(still[:2])}」，课后单独补讲"
     return f"{who} 课前薄弱的「{'、'.join(weak[:2])}」课后测已答对"
 
-def public(kind: str) -> dict:
+def public(kind: str, task: str | None = None) -> dict:
     """发给学生端的题目：不含答案和解析。"""
-    qs = BANK[kind]
+    qs = bank(task)[kind]
     return {"kind": kind, "questions": [{"t": q["t"], "o": q["o"], "kp": q["kp"], "tag": q.get("tag"), "sz": q.get("sz", False),
                                          "multi": isinstance(q["a"], list), "src": q.get("src")}
                                         for q in qs]}
@@ -44,10 +55,10 @@ def _norm(v, q):
     return int(v)
 
 
-def kp_rate(right: list[bool], kind: str) -> dict:
+def kp_rate(right: list[bool], kind: str, task: str | None = None) -> dict:
     """单个学生每个知识点的正确率（%），该卷没考的知识点不出现。"""
     out: dict[str, list[int]] = {}
-    for q, r in zip(BANK[kind], right):
+    for q, r in zip(bank(task)[kind], right):
         out.setdefault(q["kp"], []).append(int(r))
     return {k: round(sum(v) / len(v) * 100) for k, v in out.items()}
 
@@ -57,7 +68,7 @@ def submit(s: store.Session, kind: str, answers: dict) -> dict:
         raise QuizError("测验类型错误")
     if s.quiz.get(kind):
         raise QuizError("已经交过卷了，不能重复提交")
-    qs = BANK[kind]
+    qs = bank(s.task)[kind]
     ans = []
     for i in range(len(qs)):
         v = answers.get(str(i), answers.get(i))
@@ -76,19 +87,19 @@ def result(s: store.Session, kind: str) -> dict | None:
     r = s.quiz.get(kind)
     if not r:
         return None
-    qs = BANK[kind]
+    qs = bank(s.task)[kind]
     return {"score": r["score"], "answers": r["answers"], "right": r["right"],
-            "key": [q["a"] for q in qs], "why": [q["why"] for q in qs], "kp": kp_rate(r["right"], kind)}
+            "key": [q["a"] for q in qs], "why": [q["why"] for q in qs], "kp": kp_rate(r["right"], kind, s.task)}
 
 
 # ---------------- 教师端学情 ----------------
 def _class_kp(sessions, kind) -> list[float | None]:
-    tot = {k: [0, 0] for k in KPS}
+    tot = {k: [0, 0] for k in bank()["kps"]}
     for s in sessions:
         r = s.quiz.get(kind)
         if not r:
             continue
-        for q, ok in zip(BANK[kind], r["right"]):
+        for q, ok in zip(bank(s.task)[kind], r["right"]):
             if q["kp"] in tot:
                 tot[q["kp"]][0] += int(ok)
                 tot[q["kp"]][1] += 1
@@ -104,7 +115,7 @@ def _weak(s, kind) -> list[str]:
     if not r:
         return []
     seen = []
-    for q, ok in zip(BANK[kind], r["right"]):
+    for q, ok in zip(bank(s.task)[kind], r["right"]):
         if not ok and q["kp"] not in seen:
             seen.append(q["kp"])
     return seen
@@ -118,6 +129,8 @@ def stats(sessions: list[store.Session], summaries: dict) -> dict:
     both = [s for s in post if s.quiz.get("pre")]
 
     pre_kp = _class_kp(sessions, "pre")
+    KPS = bank()["kps"]
+    BANK = bank()
     weakest = min(((k, v) for k, v in zip(KPS, pre_kp) if v is not None), key=lambda x: x[1], default=None)
     buckets = [0, 0, 0, 0]
     for x in pre_scores:

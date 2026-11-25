@@ -1135,10 +1135,11 @@ async function restoreState(){
     if(st.msgs.length)S.msgs=[S.msgs[0]].concat(st.msgs);
     S.integrity=st.integrity;
     if(st.answers)S.bd=Object.assign({},S.bd,st.answers);
-    if(st.board)S.bdFB=boardFB(st.board);
+    if(st.task&&st.task!=="4.1"){if(st.spec&&S.task&&S.task.task===st.task)S.task.spec=Object.assign({},S.task.spec,st.spec)}
+    if(st.board)S.bdFB=PK()?pBoardFB(st.board):boardFB(st.board);
     S.ov=st.overall||null;
     if(st.sim)S.sim=Object.assign({},S.sim,st.sim);
-    S.submitted=st.submitted;S.step=st.step;
+    S.submitted=st.submitted;S.step=PK()?Math.min(st.step,4):st.step;
     ["pre","post"].forEach(k=>{const r=st.quiz&&st.quiz[k];if(r){S[k+"Done"]=true;S[k+"Score"]=r.score;(r.answers||[]).forEach((a,i)=>S[k+"Q"][i]=a)}});
     if(st.seen&&st.seen.length){try{const a=getSeen();st.seen.forEach(id=>{if(!a.includes(id))a.push(id)});localStorage.setItem(seenKey(),JSON.stringify(a))}catch(e){}}
     if(st.quiz&&(st.quiz.pre||st.quiz.post))setTimeout(()=>{loadQuiz("pre");loadQuiz("post")},0);   // 取回完整题目与作答，供知识点图表使用
@@ -1353,8 +1354,8 @@ const STU_PROMPTS=[
 const seenKey=()=>"zk_seen_"+((typeof ME!=="undefined"&&ME&&ME.name)||"");
 const getSeen=()=>{try{return JSON.parse(localStorage.getItem(seenKey())||"[]")}catch(e){return []}};
 const markSeen=id=>{try{const a=getSeen();if(!a.includes(id)){a.push(id);localStorage.setItem(seenKey(),JSON.stringify(a))}}catch(e){}
-  if(S.role==="s"&&API.sid){const r=RES_LIST.find(x=>x.id===id);fetch("/api/res/seen",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sid:API.sid,rid:id,title:r?r.title:id})}).catch(()=>{})}};
-const RES_LIST=[
+  if(S.role==="s"&&API.sid){const r=RESL().find(x=>x.id===id);fetch("/api/res/seen",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sid:API.sid,rid:id,title:r?r.title:id})}).catch(()=>{})}};
+const RES41=[
   {id:"r1",title:"任务 4.1 采购业务数据分析课件",type:"在线课件",meta:"3 页",ic:"file",desc:"覆盖偏离度、合格率、营收占比与大屏 10 项规范，支持弹窗翻页预习。",
    get slides(){const v=CV();return [
      {t:`01 / 任务背景：${v.co}采购业务数据`,b:[`场景：${v.co} ${v.last} 年 ${v.items} 种重要原材料的采购明细，以及 ${v.first}–${v.last} 年采购金额与营业收入。`,"目标：先学先练掌握口径 → 课中 AI 生成可视化大屏并经程序校验 → 完成财务管理建议。"]},
@@ -1372,6 +1373,21 @@ const RES_LIST=[
   {id:"r5",title:"行业案例：一根导丝背后的生命重量",type:"行业案例",meta:"课前必读",ic:"shield",sz:true,desc:"结合国家高值医用耗材集采政策，探讨合格率 0.1% 之差与不做假账的职业操守。",
    article:["国家组织高值医用耗材集中带量采购落地以来，冠脉支架均价从 1.3 万元降至 700 元左右，显著减轻了患者就医负担。","在介入治疗中，哪怕 0.5% 的不合格率，假设一年临床用量 14 万支，就意味着约 700 支潜在风险产品。财务人员绝不可为了报表美观而要求 AI 删除或掩盖异常数据。","【课前思政思考题】若你发现某主力原材料合格率低于 99.6%，在提交管理层简报时应如何如实披露并提出整改建议？"]}
 ];
+
+/* 4.2–4.4 的课前资料：按后端下发的任务规格生成（口径、图表要求都与平台核对用的是同一份） */
+const RES_PACK=[
+  {id:"r1",get title(){return "任务 "+PK().task+" "+PSP().name+"课件"},type:"在线课件",meta:"3 页",ic:"file",get desc(){return "覆盖 "+PSP().fields.length+" 个指标口径与大屏 "+PSP().reqs.length+" 项图表要求，支持弹窗翻页预习。"},
+   get slides(){const P=PSP();return [
+     {t:"01 / 任务背景："+P.company+P.name,b:["数据："+P.company+" "+pYears()+" 年数据（"+(P.unit||"")+"），由资源中心提供，平台程序原样读取。","目标：课前掌握口径 → 课中写清提示词让 AI 生成大屏 → 平台程序逐项核对 → 填答题板、写整体结论。"]},
+     {t:"02 / "+P.fields.length+" 个计算口径（防错重点）",b:P.fields.map(f=>f.name+" = "+f.std+(f.unit==="%"?" × 100%":""))},
+     {t:"03 / 大屏 "+P.reqs.length+" 项图表要求",b:P.reqs.map(r=>r.title+"："+r.type_name).concat(["所有口径由平台程序核对（误差 ±0.01），AI 不算数。"])}
+   ]}},
+  {id:"r3",title:"指标公式与选图速查卡片",type:"速查卡",get meta(){return PSP().fields.length+" 张卡片"},ic:"card",desc:"汇总本讲的计算公式和任务书要求的图表类型。",
+   get cards(){return PSP().fields.map(f=>[f.name,f.std+(f.unit==="%"?" × 100%":""),f.note||("单位："+(f.unit==="%"?"%":f.unit||"—"))])}},
+  {id:"r4",title:"原始数据包",type:"XLSX",meta:"资源中心",ic:"data",get desc(){return PSP().company+" "+pYears()+" 年原始数据，课中在工作台第 1 步调用，平台程序原样读取。"},
+   get slides(){const F=S.upFiles||[];return [{t:"数据来源与说明",b:(F.length?F.map(f=>f.name+"："+f.rows+" 行 × "+f.cols+" 列"):["进入 AI 实训工作台第 1 步「调用资源中心数据」后，这里会列出读取到的每张表。"]).concat(["金额单位："+(PSP().unit||"—")+"；平台不修改原始数据，处理明细在工作台里可查。"])}]}},
+];
+const RESL=()=>PK()?RES_PACK.concat(RES41.filter(r=>r.id==="r5")):RES41;
 
 /* 教学要闻 / 通知公告：老师在教师端首页发布，存在服务器（/api/notices） */
 function openMonitorWhy(){const el=$("#fs");el.hidden=false;
@@ -1439,7 +1455,7 @@ const STEP_FOCUS={
   5:["","本步要点","结论用数据说话、自己来写；异常数据如实呈现，管理层才能做出正确决策"]
 };
 function stepFocus(step){
-  const f=STEP_FOCUS[step]||STEP_FOCUS[1];
+  const SF=(typeof PK==="function"&&PK())?PSTEP_FOCUS:STEP_FOCUS,f=SF[step]||SF[1];
   const tag=f[0]==="思政"?`<span class="kd-tag" style="background:var(--sz-soft);color:var(--sz)">思政</span>`:f[0]?kdTag(f[0]):"";
   return `<div class="focus-line">${tag}<b>${f[1]}</b><span>${f[2]}</span><span class="sp"></span><span class="rules" title="计算层与 AI 层分离：数值全部由程序计算">${ic("shield",12)}AI 规则：数值由程序算 · 只给思路 · 先标风险</span></div>`;
 }
@@ -1728,7 +1744,7 @@ const STUDIO_NAV=[
   ["t-kbdoc","知识库文档管理","kbdoc",()=>S.kbData?S.kbData.docs.length:""],
   ["t-chat","会话管理","chat",()=>T?T.joined:0],
   ["t-tool","AI 能力模块","plug",()=>S.modData?S.modData.modules.length:""],
-  ["t-prompt","提示词模板","tmpl",()=>STU_PROMPTS.length+"+"+(S.promptData?S.promptData.items.length:4)]
+  ["t-prompt","提示词模板","tmpl",()=>stuPrompts().length+"+"+(S.promptData?S.promptData.items.length:4)]
 ];
 
 function stDot(v){const d=(v==="s-res"&&getSeen().length>=3)||(v==="s-pre"&&S.preDone)||(v==="s-class"&&S.submitted)||(v==="s-post"&&S.postDone);return d?`<span class="st">${ic("check",13)}</span>`:""}
@@ -1795,7 +1811,7 @@ function warnHomeCard(){
 }
 function myProgressCard(){
   const pre=S.qz&&S.qz.pre&&S.qz.pre.result,post=S.qz&&S.qz.post&&S.qz.post.result,seen=getSeen().length;
-  const rows=[["资源中心",seen?`已看 ${seen} / ${RES_LIST.length} 项`:"还没看",seen>=3,"#s-res"],
+  const rows=[["资源中心",seen?`已看 ${seen} / ${RESL().length} 项`:"还没看",seen>=3,"#s-res"],
     ["课前测",pre?pre.score+" 分":"未做",!!pre,"#s-pre"],
     ["AI 实训",S.submitted?"已提交":S.up?"进行到第 "+S.step+" 步":"未开始",!!S.submitted,"#s-class"],
     ["课后测",post?post.score+" 分":"未做",!!post,"#s-post"]];
@@ -1810,7 +1826,7 @@ function homeKpis(isStu,doneCnt){
   if(isStu){
     const pre=S.qz&&S.qz.pre&&S.qz.pre.result,post=S.qz&&S.qz.post&&S.qz.post.result,v=S.vers[S.vers.length-1];
     return `<div class="g4">
-     ${card("","课前资源先看进度",dot(doneCnt>=3?"ok":"warn",doneCnt>=3?"已完成":"进行中"),Math.round(doneCnt/RES_LIST.length*100),"%",`<div class="c-prog" style="width:90px"><i style="width:${doneCnt/RES_LIST.length*100}%"></i></div>`,`已看 ${doneCnt}/${RES_LIST.length} 份资料`,"")}
+     ${card("","课前资源先看进度",dot(doneCnt>=3?"ok":"warn",doneCnt>=3?"已完成":"进行中"),Math.round(doneCnt/RESL().length*100),"%",`<div class="c-prog" style="width:90px"><i style="width:${doneCnt/RESL().length*100}%"></i></div>`,`已看 ${doneCnt}/${RESL().length} 份资料`,"")}
      ${card("mint","课前 / 课后测成绩",dot("ok",pre&&post?(post.score-pre.score>=0?"+":"")+(post.score-pre.score)+" 分":"—"),post?post.score:pre?pre.score:"—","分","",`课前 ${pre?pre.score:"—"} · 课后 ${post?post.score:"—"}`,"")}
      ${card("","我的大屏核对",dot(!v?"info":v.wrong?"warn":"ok",!v?"未生成":v.wrong?"有不一致":"已通过"),S.vers.length||"—",S.vers.length?"版":"",``,!v?"生成大屏后由程序核对":v.wrong?"按标红项订正后重新生成":"程序核对全部一致","")}
      ${card("mint","数据诚信",dot(S.integrity?"err":"ok",S.integrity?"被拦截":"良好"),S.integrity||0,"次拦截","",S.integrity?"要求删改数据会被拒绝":"未要求删改数据","")}
@@ -1838,10 +1854,10 @@ function portalView(isStu){
   <section class="hero-light">
     <div>
       <h2>${isStu?`你好，${esc((ME&&ME.name)?ME.name+"同学":"同学")}`:"智慧教育 · 财务大数据 AI 实训平台"}</h2>
-      <p>${isStu?`本次任务：${esc(C().company)}采购分析。按「课前看资料、做课前测 → 课中 AI 生成大屏并核对 → 课后测评」三步完成。`:"打通「课前视频与知识点先学 → 课中 AI 选图诊断与机房监控 → 课后复盘」及全流程课程思政闭环。"}</p>
+      <p>${isStu?`本次任务：${PK()?esc(PSP().company+PSP().name):esc(C().company)+"采购分析"}。按「课前看资料、做课前测 → 课中 AI 生成大屏并核对 → 课后测评」三步完成。`:"打通「课前视频与知识点先学 → 课中 AI 选图诊断与机房监控 → 课后复盘」及全流程课程思政闭环。"}</p>
     </div>
     <div class="hero-metrics">
-      <div class="hero-stat"><b class="num" style="color:var(--brand)">${isStu?doneCnt+"/"+RES_LIST.length:T?T.stats.generated+"/"+T.joined:"—"}</b><span>${isStu?"课前资源已看":"已生成大屏"}</span></div>
+      <div class="hero-stat"><b class="num" style="color:var(--brand)">${isStu?doneCnt+"/"+RESL().length:T?T.stats.generated+"/"+T.joined:"—"}</b><span>${isStu?"课前资源已看":"已生成大屏"}</span></div>
       <div class="hero-stat"><b class="num" style="color:var(--mint-ink)">${isStu?(S.preDone?S.preScore+"分":"待测"):tGain()}</b><span>${isStu?"课前测成绩":"班级均分提升"}</span></div>
       ${isStu?(()=>{const nx=!S.preDone?(doneCnt?["#s-pre","下一步：做课前测"]:["#s-res","第一步：看课前资料"]):!S.submitted?["#s-class",S.vers.length?"继续 AI 实训":"开始 AI 实训"]:!S.postDone?["#s-post","最后一步：课后测评"]:["#s-post","查看我的学习报告"];
         return `<a class="btn pri lg" href="${nx[0]}">${ic("ai",15)}${nx[1]}</a>`})():`<a class="btn pri lg" href="#t-home">${ic("ai",15)}进入 AI 工作台</a>`}
@@ -1898,7 +1914,7 @@ function portalView(isStu){
         </div>
         <div class="prof-nums">
           ${isStu
-            ?`<div><b class="num">${doneCnt}/${RES_LIST.length}</b><span>已看资源</span></div><div><b class="num">${S.preDone?S.preScore:"—"}</b><span>课前测</span></div><div><b class="num">${S.vers.length?"v"+S.vers.length:"未生成"}</b><span>大屏版本</span></div>`
+            ?`<div><b class="num">${doneCnt}/${RESL().length}</b><span>已看资源</span></div><div><b class="num">${S.preDone?S.preScore:"—"}</b><span>课前测</span></div><div><b class="num">${S.vers.length?"v"+S.vers.length:"未生成"}</b><span>大屏版本</span></div>`
             :`<div><b class="num">${T?T.joined+"/"+T.roster:"—"}</b><span>已签到</span></div><div><b class="num">${QZ()?QZ().pre.submitted:"—"}</b><span>交课前测</span></div><div><b class="num" style="color:var(--sz)">${tAlertN()}</b><span>待处理预警</span></div>`}
         </div>
       </div>
@@ -2085,7 +2101,7 @@ V["t-prompt"]=()=>{
     <span class="sp"></span>${S.promptTab==="sys"?`<span class="hint">只读 · 平台实际使用的提示词${PD&&PD.mock?"":""}</span>`:`<span class="hint">同步展示在学生实训工作台右侧</span>`}
   </div>
   ${S.promptTab==="stu"
-    ?`<div class="g2">${STU_PROMPTS.map(p=>`<div class="card prompt-card"><div style="display:flex;align-items:center;gap:8px"><b style="font-size:16px">${p.title}</b><span class="tag b">${p.tag}</span><span class="sp"></span><button class="btn sm pri" data-copyp="${p.id}">${ic("copy",12)}一键复制</button></div><pre>${esc(p.text)}</pre></div>`).join("")}</div>`
+    ?`<div class="g2">${stuPrompts().map(p=>`<div class="card prompt-card"><div style="display:flex;align-items:center;gap:8px"><b style="font-size:16px">${p.title}</b><span class="tag b">${p.tag}</span><span class="sp"></span><button class="btn sm pri" data-copyp="${p.id}">${ic("copy",12)}一键复制</button></div><pre>${esc(p.text)}</pre></div>`).join("")}</div>`
     :!cur?`<div class="card"><div class="card-b hint">读取中…</div></div>`:`<div class="split"><div class="card"><div class="lcol">${PL.map(p=>`<button class="lrow ${p.id===cur.id?"on":""}" data-psel="${p.id}"><div class="lrow-t">${p.name}</div><div class="lrow-s">${p.scene}</div></button>`).join("")}</div></div>
       <div class="card"><div class="card-h sep"><h3>${cur.name}</h3><span class="sp"></span><span class="hint">${cur.scene}</span></div><div class="card-b" style="padding-top:12px"><pre class="prompt-src">${esc(cur.body)}</pre></div></div></div>`}`);
 };
@@ -2170,7 +2186,7 @@ function caseCard(isStu){
 }
 function resCenterView(isStu){
   resFilesLoad();
-  const cv=(S.resFiles||[]).find(x=>x.filename==="采购分析任务情境.mp4"),vSrc=S.caseVideoUrl||(cv?`/api/resources/${cv.id}/file`:""),vName=S.caseVideoUrl?S.caseVideoName:cv?cv.title:"";
+  const vfile=(PK()?PSP().name:"采购分析")+"任务情境.mp4",cv=(S.resFiles||[]).find(x=>x.filename===vfile),vSrc=S.caseVideoUrl||(cv?`/api/resources/${cv.id}/file`:""),vName=S.caseVideoUrl?S.caseVideoName:cv?cv.title:"";
   return `<div class="page-shell">
   <div class="page-head">
     <h1>资源中心（课前先学先练）</h1>
@@ -2187,21 +2203,21 @@ function resCenterView(isStu){
           ${vSrc?`<video id="caseVideoEl" src="${vSrc}" controls playsinline preload="metadata"></video>`
           :`<div class="video-poster">
               <span class="play-ring" aria-hidden="true">${ic("play",22)}</span>
-              <b style="font-size:18px">康佳医疗采购业务大数据分析案例</b>
-              <span style="font-size:14px;color:rgba(255,255,255,.88)">在资源中心上传「采购分析任务情境.mp4」后在这里播放</span>
+              <b style="font-size:18px">${PK()?esc(PSP().company+PSP().name)+"案例":"康佳医疗采购业务大数据分析案例"}</b>
+              <span style="font-size:14px;color:rgba(255,255,255,.88)">在资源中心上传「${esc(vfile)}」后在这里播放</span>
             </div>`}
         </div>
-        <div class="hint" style="margin-top:10px;font-size:13.5px">${cv&&!S.caseVideoUrl?"视频来自课程实训平台课程库（采购分析任务情境）。":S.caseVideoUrl?"正在播放老师本地导入的视频。":"可在资源中心上传文件名为“采购分析任务情境.mp4”的视频作为默认案例视频。"}</div>
+        <div class="hint" style="margin-top:10px;font-size:13.5px">${cv&&!S.caseVideoUrl?"视频来自课程实训平台课程库（"+esc(vfile.replace(".mp4",""))+"）。":S.caseVideoUrl?"正在播放老师本地导入的视频。":"可在资源中心上传文件名为“"+esc(vfile)+"”的视频作为默认案例视频。"}</div>
       </div>
     </div>
 
     <div class="card">
       <div class="card-h"><h3>核心知识点预习（直连课前测）</h3><span class="sp"></span>${szTag("课前")}</div>
       <div class="card-b" style="display:flex;flex-direction:column;gap:0">
-        ${KPOINTS.map(k=>`<div style="padding:11px 4px;border-bottom:1px solid var(--line-2);display:flex;gap:12px;align-items:flex-start">
+        ${kpoints().map(k=>`<div style="padding:11px 4px;border-bottom:1px solid var(--line-2);display:flex;gap:12px;align-items:flex-start">
           <span class="num" style="font-size:14px;font-weight:700;color:#fff;background:linear-gradient(135deg,#1A6DFF,#0EA5E9);width:24px;height:24px;border-radius:7px;display:grid;place-items:center;flex-shrink:0;margin-top:2px">${k.no}</span>
           <div style="flex:1;min-width:0">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b style="font-size:15.5px;display:flex;gap:6px;align-items:center">${kdTag(k.lv)}${k.title}</b><span class="tag b">${k.quiz}</span></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b style="font-size:15.5px;display:flex;gap:6px;align-items:center">${k.lv?kdTag(k.lv):""}${k.title}</b><span class="tag b">${k.quiz}</span></div>
             <div style="font-size:14.5px;font-weight:600;color:var(--brand-ink);margin:3px 0">${k.formula}</div>
             <div class="hint">${k.note}</div>
           </div>
@@ -2215,7 +2231,7 @@ function resCenterView(isStu){
   ${srcCard()}
   ${resFilesCard(isStu)}
   <div class="g4">
-    ${RES_LIST.map(r=>`<div class="card pcard ${r.sz?"sz-pcard sz-top":""}">
+    ${RESL().map(r=>`<div class="card pcard ${r.sz?"sz-pcard sz-top":""}">
       <div class="pcard-top">
         <span class="pcard-ic ${r.sz?"sz":""}">${ic(r.ic,17)}</span>
         <div style="flex:1;min-width:0"><b style="font-size:15.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r.title}</b><span class="hint">${r.type} · ${r.meta}</span></div>
@@ -2252,6 +2268,7 @@ const COURSE_PATH=[  /* 课程定位（静态介绍） */
   ["岗位能力","财务数据分析岗","会采集清洗数据、会算指标、会做可视化、会写分析结论"],
   ["本讲任务","任务 4.1 采购分析","AI 生成采购大屏、程序核对、推演风险并提出建议"]
 ];
+const coursePath=()=>PK()?COURSE_PATH.slice(0,3).concat([["本讲任务","任务 "+PK().task+" "+PSP().name,"AI 生成大屏、程序核对口径、如实写出分析结论"]]):COURSE_PATH;
 const COURSE_DEF=[
   {id:"u4",tasks:[
     {no:"4.1",t:"采购分析",ds:true,
@@ -2356,7 +2373,7 @@ function courseView(isStu){
     :`<button class="btn" disabled>${sel.ds?"实训待开放":sel.st==="done"?"已讲":"未讲"}</button>`;
   return `<div class="page-shell">
   <div class="page-head"><h1>课程章节</h1><span class="ph-sub">《${esc(S.course?S.course.name:"财务大数据分析")}》· ${esc((S.roster&&S.roster.class)||"本班")} · 共 ${COURSE.length} 个单元 ${all.length} 个任务 · ${totalH} 学时</span><span class="sp"></span><span class="hint">教学进度 已讲 ${doneN} / ${all.length}${isStu?"":` · <a href="#t-set">管理中心调整</a>`}</span></div>
-  <div class="c-path">${COURSE_PATH.map((x,i)=>`<div class="${i===3?"now":""}"><small>${String(i+1).padStart(2,"0")} ${x[0]}</small><b>${x[1]}</b><span>${x[2]}</span></div>`).join("")}</div>
+  <div class="c-path">${coursePath().map((x,i)=>`<div class="${i===3?"now":""}"><small>${String(i+1).padStart(2,"0")} ${x[0]}</small><b>${x[1]}</b><span>${x[2]}</span></div>`).join("")}</div>
   <div class="c-wrap">
    <div class="card" style="padding:0;overflow:hidden">
     <div class="card-h sep"><h3>课程目录</h3><span class="sp"></span><span class="hint">综合实训 ${all.filter(t=>t.ds).length} 个 · ${dsH} 学时</span></div>
@@ -2593,7 +2610,7 @@ function renderTSumBody(){
    ${tile(R.joined+" / "+R.roster,"到课人数",(R.class||"本班")+" · "+R.date)}
    ${tile(R.submitted,"已提交成果","核对通过 "+R.passed+" 人")}
    ${tile(R.avg??"—","综合成绩平均分",R.max!=null?`最高 ${R.max} · 最低 ${R.min}`:"暂无成绩","var(--brand)")}
-   ${tile(R.pass_first+" / "+R.pass_fixed,"一次写对 / 订正后通过","营收占比等口径")}
+   ${tile(R.pass_first+" / "+R.pass_fixed,"一次写对 / 订正后通过",(PK()?"指标口径":"营收占比等口径"))}
    ${tile(R.post_avg??"—","课后测平均分",R.pre_avg!=null?"课前测 "+R.pre_avg+" 分":"课前测暂无")}
    ${tile(R.integrity,"诚信拦截次数","删改、美化数据被拦下",R.integrity?"var(--red-ink)":"")}
   </div>
@@ -2962,7 +2979,7 @@ function upCard(){
  </div></div>`}
 async function startUp(files){S.up=1;render();
   try{const fd=new FormData();if(files&&files.length){[...files].forEach(f=>fd.append("files",f))}else{fd.append("use_sample","true")}
-    const j=await API.form("/api/upload",fd);S.cleanLog=j.log;S.upFiles=j.files;S.case=j.case;S.vers=[];S.cur=-1;S.checked=-1;S.simRes=null;S.up=2;toast("数据清洗完成：共 "+j.rows+" 条有效明细")}
+    const j=await API.form("/api/upload",fd);S.cleanLog=j.log;S.upFiles=j.files;S.case=j.case;S.vers=[];S.cur=-1;S.checked=-1;S.simRes=null;S.up=2;toast(PK()?"数据读取完成：共 "+j.files.length+" 张表":"数据清洗完成：共 "+j.rows+" 条有效明细")}
   catch(e){S.up=0;toast("上传失败："+e.message)}render()}
 function step1(){return `<div class="g2"><div>${upCard()}</div><div class="card"><div class="card-h sep"><h3>任务书：大屏 10 项要求</h3><span class="sp"></span><span class="tag b">共 10 项</span></div><div class="card-b"><div class="reqlist">${REQ_().map((r,i)=>`<div><span class="rn">${i+1}</span><span>${r[0]}<em>${r[1]}</em></span></div>`).join("")}</div></div></div></div>
  <div style="display:flex;justify-content:flex-end"><button class="btn pri lg" data-step="2" ${S.up===2?"":"disabled"}>下一步：AI 生成大屏 ${ic("arrow",14)}</button></div>`}
@@ -3029,7 +3046,7 @@ async function sendMsg(raw){
     const fl=j.formulas.map(f=>"• "+f.name+"："+f.expr.replace(/[\[\]]/g,"")+"（"+f.source+"）").join("\n");
     S.msgs.push({k:"ai",pcheck:j.pcheck,risk:j.risk,calc:j.calc.map(c=>[c.name,c.value,c.bad]),
       text:(j.reply||"已生成大屏。")+"\n\n【计算层记录的口径】\n"+fl+(j.notes&&j.notes.length?"\n\n"+j.notes.join("\n"):""),
-      steps:["读取清洗后的 3 张数据表","计算层：按你写明的公式计算 6 项指标（AI 不参与计算）","AI 层："+(API.mock?"本地引擎":"大模型")+"选择图表并撰写选图说明","输出：HTML 可视化大屏 + Excel 计算底稿"],
+      steps:PK()?["读取平台数据源（原样读取）","计算层：按你写明的公式计算 "+PSP().fields.length+" 项指标（AI 不参与计算）","AI 层："+(API.mock?"本地引擎":"大模型")+"按任务书要求组织图表并撰写说明","输出：HTML 可视化大屏 + Excel 计算底稿"]:["读取清洗后的 3 张数据表","计算层：按你写明的公式计算 6 项指标（AI 不参与计算）","AI 层："+(API.mock?"本地引擎":"大模型")+"选择图表并撰写选图说明","输出：HTML 可视化大屏 + Excel 计算底稿"],
       file:S.cur});
   }
   render();scrollMsgs();
@@ -3216,13 +3233,13 @@ function mentorHTML(){
 }
 const OV_DIMS=[["scale","采购规模与成本"],["price","价格"],["quality","质量"],["delivery","交付"],["concentration","供应商与区域集中度"],["advice","结论与建议"]];
 function overallCard(){
-  const fb=S.bdFB;if(!(fb&&fb.all))return `<div class="card ov-card"><div class="card-h sep"><h3>整体分析结论</h3>${kdTag("难点")}</div><div class="card-b" style="padding-top:12px"><div class="note">${ic("shield",15)}<span>答题板 11 空全部做对后解锁：把价格、质量、交付、集中度串起来，回答“采购整体怎么样、主要风险在哪、该怎么改”。</span></div></div></div>`;
+  const fb=S.bdFB;if(!(fb&&fb.all))return `<div class="card ov-card"><div class="card-h sep"><h3>整体分析结论</h3>${kdTag("难点")}</div><div class="card-b" style="padding-top:12px"><div class="note">${ic("shield",15)}<span>${PK()?"答题板 "+PSP().blanks.length+" 空全部做对后解锁：把"+ovDims().slice(0,-1).map(d=>d[1]).join("、")+"串起来，回答“整体怎么样、主要风险在哪、该怎么改”。":"答题板 11 空全部做对后解锁：把价格、质量、交付、集中度串起来，回答“采购整体怎么样、主要风险在哪、该怎么改”。"}</span></div></div></div>`;
   const O=S.ov;
   if(!O){const n=(S.ovDraft||"").trim().length;
     return `<div class="card ov-card"><div class="card-h sep"><h3>整体分析结论 · 先写你的初稿</h3>${kdTag("难点")}</div><div class="card-b" style="padding-top:12px">
-     <p class="hint" style="margin:0">答题板是分维度的结论，这里要你<b>串起来下一个整体判断</b>。建议覆盖下面 6 个维度，每个判断都用大屏上的数据支撑（至少 80 字）：</p>
-     <div class="ov-dims">${OV_DIMS.map(d=>`<span class="ov-dim">${d[1]}</span>`).join("")}</div>
-     <textarea class="ov-ta" id="ovTa" placeholder="例：先说采购整体怎么样，再分别说价格、质量、交付、供应商与区域集中度，最后给出整体结论和可执行建议…">${esc(S.ovDraft||"")}</textarea>
+     <p class="hint" style="margin:0">答题板是分维度的结论，这里要你<b>串起来下一个整体判断</b>。建议覆盖下面 ${ovDims().length} 个维度，每个判断都用大屏上的数据支撑（至少 80 字）：</p>
+     <div class="ov-dims">${ovDims().map(d=>`<span class="ov-dim">${d[1]}</span>`).join("")}</div>
+     <textarea class="ov-ta" id="ovTa" placeholder="${PK()?"例：先说整体怎么样，再分别说"+ovDims().slice(0,-1).map(d=>d[1]).join("、")+"，最后给出整体结论和可执行建议…":"例：先说采购整体怎么样，再分别说价格、质量、交付、供应商与区域集中度，最后给出整体结论和可执行建议…"}">${esc(S.ovDraft||"")}</textarea>
      <div style="display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap"><span class="ov-cnt" id="ovCnt">${n} / 80 字</span><span class="sp"></span>
       <span class="hint" style="font-size:13px">提交后初稿锁定，才能看到 AI 参考结论</span>
       <button class="btn pri" id="ovBtn" ${S.ovBusy?"disabled":""}>${S.ovBusy?"AI 正在对照…":"锁定初稿，查看 AI 参考结论"}</button></div>
@@ -3230,10 +3247,10 @@ function overallCard(){
   const cov={};O.cov.forEach(c=>cov[c.key]=c);
   const st=c=>!c||!c.hit?["no","未写到"]:(c.data||c.key==="advice")?["ok","写到了 ✓"]:["half","没引数据"];
   const sec={};O.ai.sections.forEach(x=>sec[x.key]=x);
-  return `<div class="card ov-card"><div class="card-h sep"><h3>整体分析结论 · 你的初稿 vs AI 参考结论</h3>${kdTag("难点")}<span class="sp"></span><span class="card-score ${O.score>=5?"mint":""}">${O.score}<small>/ 6 维度</small></span></div>
+  return `<div class="card ov-card"><div class="card-h sep"><h3>整体分析结论 · 你的初稿 vs AI 参考结论</h3>${kdTag("难点")}<span class="sp"></span><span class="card-score ${O.score>=ovDims().length-1?"mint":""}">${O.score}<small>/ ${ovDims().length} 维度</small></span></div>
    <div class="card-b" style="padding-top:12px">
     <div class="hint" style="margin-bottom:6px">你的初稿（已锁定）</div><div class="ov-mine">${esc(O.text)}</div>
-    <div class="ov-grid">${OV_DIMS.map(d=>{const c=cov[d[0]],t=st(c),x=sec[d[0]];
+    <div class="ov-grid">${ovDims().map(d=>{const c=cov[d[0]],t=st(c),x=sec[d[0]];
       return `<div class="k">${d[1]}<span class="ov-dim ${t[0]}">${t[1]}</span></div><div>${x?esc(x.text):'<span class="hint">—</span>'}</div>`}).join("")}</div>
     <div class="note ov-cmt">${ic("ai",15)}<span><b>AI 点评：</b>${esc(O.ai.comment||"")}${O.ai.source==="rule"?'<span class="tag" style="margin-left:6px">本地引擎</span>':""}<br><span class="hint">参考结论的数字全部来自平台计算层。对照它补齐思路，课后报告里用自己的话重写，不要照抄。</span></span></div>
    </div></div>`;
@@ -3262,13 +3279,146 @@ function step4(){
    </div>
   </div>${overallCard()}`;
 }
-V["s-class"]=()=>`<div class="page-shell">
+/* ================= 任务 4.2–4.4 工作台（按「本讲」切换；规格由后端 /api/task 下发） ================= */
+const PK=()=>S.task&&S.task.pack?S.task:null;
+const PSP=()=>(PK()&&PK().spec)||{fields:[],reqs:[],blanks:[],dims:[],prompts:[],years:[]};
+const PSTEPS=["调用数据","AI 生成大屏","平台核对","答题板与结论"];
+const PSTEP_TAG=["","重点","难点①","难点②"];
+const PSTEP_FOCUS={1:["","调用平台数据","数据来自资源中心，程序原样读取，每一步处理都有记录"],2:["重点","写清口径与图表","每个指标写成“分子 ÷ 分母”，每张图按任务书要求的类型"],3:["难点","逐项核对","程序按你写的口径计算并与标准比对，不一致就回到对话订正"],4:["难点","如实下结论","答题板的数以大屏为准，整体结论要用数据说话"]};
+const stuPrompts=()=>PK()?(PSP().prompts||[]):STU_PROMPTS;
+const ovDims=()=>PK()?PSP().dims.map(d=>[d.key,d.name]):OV_DIMS;
+const pYears=()=>{const y=PSP().years||[];return y.length?y[0]+"–"+y[y.length-1]:""};
+const pTitle=()=>"任务 "+PK().task+" "+esc(PSP().company||"")+esc(PSP().name||PK().name||"");
+async function loadTask(){try{S.task=await API.get("/api/task")}catch(e){S.task=null}
+  if(S.task&&S.task.kps&&S.task.kps.length===KP.length)KP.splice(0,KP.length,...S.task.kps)}   // 知识点图表按本讲题库的 5 个知识点
+const kpoints=()=>PK()?PSP().fields.map((f,i)=>({no:i+1,lv:i===0?"重点":"",title:f.name,quiz:"课前测",formula:f.std+(f.unit==="%"?" × 100%":""),note:f.note||"单位："+(f.unit||"—")})):KPOINTS;
+function pBoardFB(g){
+  const H=g.hints||{},o=g.ok||{};
+  const items=PSP().blanks.map(b=>[o[b.key],b.label+"："+(o[b.key]?"正确":(H[b.key]||"再看看大屏上的数"))]);
+  items.push([o.adv,"管理建议："+(g.advice_comment||"")]);
+  return Object.assign({},o,{all:g.all,items,mentor:g.mentor});
+}
+function pStepper(){const reach=[true,S.up===2,S.vers.length>0,passOK()];
+  return `<div class="stepper">${PSTEPS.map((t,i)=>{const n=i+1,done=n<S.step||(n===4&&S.submitted),cur=n===S.step&&!S.submitted;
+    return `${i?`<span class="ln ${n<=S.step?"done":""}"></span>`:""}<button class="${done?"done":cur?"cur":""}" data-step="${n}" ${reach[i]?"":"disabled"}><span class="n">${done?ic("check",12):n}</span>${t}${PSTEP_TAG[i]?`<em class="stag ${PSTEP_TAG[i].startsWith("难")?"nd":"zd"}">${PSTEP_TAG[i]}</em>`:""}</button>`}).join("")}<span class="ln ${S.submitted?"done":""}"></span><button class="${S.submitted?"done":""}" disabled><span class="n">${S.submitted?ic("check",12):"✓"}</span>提交</button></div>`}
+function pReqCard(){const R=PSP().reqs;
+  return `<div class="card"><div class="card-h sep"><h3>任务书：大屏 ${R.length} 项图表要求</h3><span class="sp"></span><span class="tag b">共 ${R.length} 项</span></div><div class="card-b"><div class="reqlist">${R.map((r,i)=>`<div><span class="rn">${i+1}</span><span>${esc(r.title)}<em>${esc(r.type_name)}</em></span></div>`).join("")}</div>
+   <div class="hint" style="margin-top:10px">大屏主标题：${esc(PSP().title||"")}</div></div></div>`}
+function pUpCard(){
+  const err=PK().error;
+  if(!S.up)return `<div class="card"><div class="card-h sep"><h3>调用实训数据</h3></div><div class="card-b" style="padding-top:14px"><div class="drop">
+    <div style="font-size:16px;font-weight:700">调用资源中心的本讲数据包</div>
+    <div class="hint">${esc(PSP().company||"")} ${pYears()} 年数据（${esc(PSP().unit||"")}），平台程序原样读取，不做任何修改</div>
+    ${err?`<div class="note warn" style="margin-top:10px">${ic("shield",14)}<span>${esc(err)}</span></div>`:""}
+    <div style="display:flex;gap:10px;margin-top:10px"><button class="btn pri" id="useT" ${err?"disabled":""}>调用资源中心数据</button></div></div></div></div>`;
+  const busy=S.up===1;
+  return `<div class="card"><div class="card-h sep"><h3>数据读取与处理明细</h3><span class="sp"></span>${busy?`<span class="st-dot info"><i></i>读取中…</span>`:`<span class="st-dot ok"><i></i>${(S.upFiles||[]).length} 张表已就绪</span>`}</div><div class="card-b" style="display:flex;flex-direction:column;gap:9px;padding-top:12px">
+   ${(S.upFiles||[]).map(f=>`<div class="dfile"><span class="fi">${ic("file",15)}</span><div style="flex:1"><b>${esc(f.name)}</b><br><span class="hint">${f.rows} 行 × ${f.cols} 列 · ${esc(f.kind||"")}</span>${busy?'<div class="bar"><i></i></div>':""}</div></div>`).join("")}
+   ${busy?"":`<div class="note ok">${ic("check",14)}<span>平台已读取数据（程序处理，AI 不参与），处理明细如下。</span></div><div class="tbl-wrap">${cleanLogHTML()}</div>`}
+  </div></div>`}
+function pStep1(){return `<div class="g2"><div>${pUpCard()}</div>${pReqCard()}</div>
+  <div style="display:flex;justify-content:flex-end"><button class="btn pri lg" data-step="2" ${S.up===2?"":"disabled"}>下一步：AI 生成大屏 ${ic("arrow",14)}</button></div>`}
+function pStep2(){
+  const v=cv(),F=PSP().fields,fm={};
+  const src=v&&(v.formulas||(v.check&&v.check.fields&&v.check.fields.map(f=>({key:f.key,expr:f.expr,source:f.stated?"学生写明":"未说明，按标准口径"}))));
+  (src||[]).forEach(f=>fm[f.key]=f);
+  return `<div class="card ws">
+   <div class="chat">
+    <div class="chat-h"><h3>AI 实训对话</h3>${szTag("课中 · 数据诚信保护",true)}<span class="sp"></span>${S.vers.length?`<span class="hint">已生成 ${S.vers.length} 版</span>`:""}</div>
+    <div class="msgs" id="msgs">${S.msgs.map(m=>msgHTML(m)).join("")}</div>
+    <div class="compose"><div class="inbox"><textarea id="in" placeholder="写明各指标的计算公式和每张图的图表类型（Enter 发送）…"></textarea><button class="send" id="sendBtn" aria-label="发送">${ic("send",15)}</button></div></div>
+   </div>
+   <div class="side">
+    <div class="side-tabs">
+      <button class="${S.sideTab==="guide"?"on":""}" data-sidetab="guide">进度与口径</button>
+      <button class="${S.sideTab==="prompts"?"on":""}" data-sidetab="prompts">提示词复制</button>
+      <button class="${S.sideTab==="why"?"on":""}" data-sidetab="why">公式速查</button>
+    </div>
+    <div class="side-body">
+     ${S.sideTab==="prompts"
+       ?(stuPrompts().length?stuPrompts().map(p=>`<div style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;align-items:center;gap:6px"><b style="font-size:14px">${esc(p.title)}</b><span class="sp"></span><button class="btn sm pri" data-fillp="${p.id}">填入</button><button class="btn sm" data-copyp="${p.id}">复制</button></div><div class="hint" style="line-height:1.58">${esc(p.text.slice(0,72))}…</div></div>`).join(""):`<div class="hint">数据未就绪，暂无提示词。</div>`)
+       :S.sideTab==="why"
+         ?F.map(f=>`<div style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:11px 12px;display:flex;flex-direction:column;gap:5px"><b style="font-size:14.5px">${esc(f.name)}</b><div style="font-size:13px;color:var(--brand-ink)">${esc(f.std)}${f.unit==="%"?" × 100%":""}</div>${f.note?`<div class="hint" style="line-height:1.6">${esc(f.note)}</div>`:""}</div>`).join("")
+         :`<div class="note">${ic("ai",14)}<span><b>当前进度：</b>${!v?"写明 "+F.length+" 项指标的计算公式和图表类型并发送，AI 按你的提示词生成大屏。":v.wrong?"已生成 "+v.ver+"，平台发现有指标与标准不一致，请点击「去平台核对」查看标红项。":v.ver+" 已生成，请点击「去平台核对」确认全部一致。"}</span></div>
+          <div style="font-size:14px;font-weight:700;color:var(--ink-2)">已记录口径</div>
+          <div class="kj">${F.map(f=>{const x=fm[f.key];return `<div class="${x?"":"wait"}"><b>${esc(f.name)}</b><span>${x?esc(x.expr.replace(/[\[\]]/g,""))+"（"+esc(x.source)+"）":"等待你说明公式"}</span></div>`}).join("")}</div>
+          <div style="font-size:14px;font-weight:700;color:var(--ink-2)">大屏 ${PSP().reqs.length} 项要求</div>
+          <div class="reqlist">${PSP().reqs.map((r,i)=>`<div class="${v?"ok":""}"><span class="rn">${v?ic("check",11):i+1}</span><span>${esc(r.title)}<em>${esc(r.type_name)}</em></span></div>`).join("")}</div>`}
+    </div>
+   </div>
+  </div>`;
+}
+function pFmt(c){if(c.value==null)return "无法计算";const u=c.unit;return (+c.value).toFixed(2)+(u==="%"?"%":u==="次"?" 次":u==="pp"?" pp":u?" "+u:"")}
+function pStep3(){
+  const v=cv();if(!v)return `<div class="card done-card"><p>请先在第 2 步生成大屏。</p><button class="btn pri" data-step="2">回到对话</button></div>`;
+  if(!v.check){loadCheck(v);return `<div class="card done-card"><p>计算层正在逐项核对…</p></div>`}
+  const k=v.check,rows=k.checks,ok=k.ok,score=Math.round(rows.filter(r=>r.ok).length/rows.length*100),cr=k.charts||[],crOk=cr.filter(r=>r.ok).length;
+  return `<div class="ckwrap">
+   <div class="card"><div class="card-h sep"><h3>你的大屏（${v.ver}）</h3><span class="sp"></span><button class="btn sm" data-preview="${S.cur}">${ic("expand",12)}全屏看大图</button></div><div class="dashbox">${dashFrame(v,620)}</div></div>
+   <div style="display:flex;flex-direction:column;gap:14px">
+    <div class="card"><div class="card-h sep"><h3>计算层 · 平台程序核对（±0.01）</h3><span class="sp"></span><button class="btn sm" data-xlsx="${S.cur}">${ic("data",12)}下载 Excel 底稿</button><span class="card-score ${ok?"mint":"red"}">${score}<small>/ 100</small></span></div>
+     <div class="tbl-wrap"><table><thead><tr><th>核对指标</th><th class="r">你的大屏值</th><th class="r">结果</th></tr></thead><tbody>
+      ${rows.map(r=>`<tr class="${r.ok?"":"badrow"}"><td>${esc(r.name)}</td><td class="r num">${pFmt(r)}</td><td class="r">${r.ok?`<span class="st-dot ok"><i></i>一致</span>`:`<span class="st-dot err"><i></i>不一致</span>`}</td></tr>`).join("")}
+     </tbody></table></div>
+     <div class="card-b" style="padding-top:12px">
+      ${k.unstated?`<div class="note" style="margin-bottom:8px;background:#FFF7ED;border-color:#FED7AA;color:#9A3412">${ic("ai",14)}<span>${esc(k.unstated)}</span></div>`:""}
+      ${ok?`<div class="note ok">${ic("check",14)}<span>核心指标全部与计算层标准一致，可以去填答题板。</span></div>`
+      :rows.filter(r=>!r.ok).map(r=>`<div class="note warn" style="margin-bottom:6px">${ic("shield",14)}<span><b>「${esc(r.name)}」核对不一致：</b>${esc(r.reason||"")}</span></div>`).join("")}
+     </div>
+     ${procHTML(v)}
+    </div>
+    <div class="card"><div class="card-h sep"><h3>口径记录</h3><span class="sp"></span><span class="hint">程序按这里的公式计算</span></div>
+     <div class="tbl-wrap"><table><thead><tr><th>指标</th><th>平台使用的公式</th><th class="r">来源</th></tr></thead><tbody>
+      ${(k.fields||[]).map(f=>`<tr class="${f.std?"":"badrow"}"><td>${esc(f.name)}</td><td>${esc(f.expr)}</td><td class="r">${f.stated?(f.std?"你写明的 · 标准":"你写明的 · 与标准不同"):"未说明 · 按标准"}</td></tr>`).join("")}
+     </tbody></table></div></div>
+    <div class="card"><div class="card-h sep"><h3>图表要求核对</h3><span class="sp"></span><span class="card-score ${crOk===cr.length?"mint":"amber"}">${crOk}<small>/ ${cr.length}</small></span></div>
+     <div class="tbl-wrap"><table><thead><tr><th>图表</th><th>任务书要求</th><th>你的大屏</th><th class="r">结果</th></tr></thead><tbody>
+      ${cr.map(r=>`<tr class="${r.ok?"":"badrow"}"><td>${esc(r.title)}</td><td>${esc(r.need)}</td><td>${esc(r.got)}</td><td class="r">${r.ok?`<span class="st-dot ok"><i></i>符合</span>`:`<span class="st-dot err"><i></i>不符</span>`}</td></tr>`).join("")}
+     </tbody></table></div>
+     ${crOk<cr.length?`<div class="card-b" style="padding-top:10px"><div class="note warn">${ic("data",14)}<span>有图表类型和任务书要求不一致，可以回到对话里说“××图改用××图”。</span></div></div>`:""}</div>
+    <div style="display:flex;gap:10px;justify-content:flex-end">${ok?`<button class="btn pri lg" data-step="4">核对通过，去填答题板 ${ic("arrow",14)}</button>`:`<button class="btn pri lg" data-step="2">回到对话订正口径</button>`}</div>
+   </div>
+  </div>`;
+}
+function pStep4(){
+  const B=PSP().blanks;
+  if(S.submitted)return `<div class="card done-card"><div class="di">${ic("check",24)}</div><h2 style="margin:0 0 8px">实训成果已提交！</h2><p class="hint" style="margin:0 0 18px">你的大屏 ${cv()?cv().ver:""}、${B.length} 空答题板和整体分析结论已归档，请继续完成课后测评（含职业道德情景题）。</p><a class="btn pri lg" href="#s-post">前往课后测评与个人报告</a></div>`;
+  const fb=S.bdFB,cls=k=>fb?(fb[k]?"ok":"no"):"";
+  const field=b=>b.kind==="select"
+    ?`<span class="blank ${cls(b.key)}"><select data-bd="${b.key}"><option value="">请选择</option>${b.opts.map(o=>`<option ${S.bd[b.key]===o?"selected":""}>${esc(o)}</option>`).join("")}</select></span>`
+    :`<span class="blank ${cls(b.key)}"><input style="width:${b.kind==="num"?96:180}px" data-bd="${b.key}" value="${esc(S.bd[b.key]||"")}" placeholder="${b.kind==="num"?"保留两位小数":"名称"}"></span>${b.unit?" "+esc(b.unit):""}`;
+  return `<div class="bdwrap">
+   <div class="card"><div class="card-h sep"><h3>分析结论答题板（${B.length} 空）</h3><span class="sp"></span></div>
+    <div class="board">
+     ${B.map((b,i)=>`<p>${i+1}. ${esc(b.label)}：${field(b)}</p>`).join("")}
+     <p style="text-indent:0;margin-top:10px"><b>${B.length+1}. 客观的管理建议（原创判断）：</b><textarea rows="3" data-bd="adv" placeholder="结合大屏上的具体数据，给出可执行的建议；引用 AI 或法规观点请注明来源…">${esc(S.bd.adv||"")}</textarea></p>
+    </div>
+    <div class="card-b" style="display:flex;justify-content:flex-end;gap:10px;border-top:1px solid var(--line-2);padding-top:12px">
+     <button class="btn" id="gradeBtn">AI 追问批改</button>
+     <button class="btn pri" id="submitWorkBtn" ${fb&&fb.all&&S.ov?"":"disabled"} title="${fb&&fb.all&&!S.ov?"先在下方写整体分析结论":""}">确认提交实训成果</button>
+    </div>
+   </div>
+   <div class="card"><div class="card-h sep"><h3>AI 批改${fb&&fb.mentor?" + 企业导师点评":""}</h3></div>
+    ${!fb?`<div class="card-b" style="padding-top:14px"><div class="note">${ic("ai",15)}<span>填写完毕后点击「AI 追问批改」，系统按 ±0.05 核验数值并查验建议原创度。</span></div></div>`
+    :`<div class="fbl">${fb.items.map(it=>`<div class="${it[0]?"y":"x"}"><span class="ix">${it[0]?"✓":"!"}</span><span>${esc(it[1])}</span></div>`).join("")}</div>${mentorHTML()}`}
+   </div>
+  </div>${overallCard()}`;
+}
+const V41=()=>`<div class="page-shell">
   <div class="page-head"><h1>AI 实训工作台</h1><span class="ph-sub">任务 4.1 ${esc(C().company)}采购业务大数据分析 · 5 步闭环</span><span class="sp"></span>${API.mock===null?"":API.mock?`<span class="tag">本地引擎</span>`:`<span class="tag m">已连接大模型</span>`}${szTag("课中",true)}<a class="btn sm" href="#s-free" title="不是实训内容，用自己的数据做可视化">${ic("search",13)}自由分析</a></div>
   ${stepFocus(S.step)}
   ${stepper()}
   ${S.step===1?step1():S.step===2?step2():S.step===3?step3():S.step===4?stepSim():step4()}
   ${S.step>=5&&!S.submitted?aiRulesCard(true):""}
 </div>`;
+V["s-class"]=()=>{if(!PK())return V41();if(S.step>4)S.step=4;
+  return `<div class="page-shell">
+  <div class="page-head"><h1>AI 实训工作台</h1><span class="ph-sub">${pTitle()} · 4 步闭环</span><span class="sp"></span>${API.mock===null?"":API.mock?`<span class="tag">本地引擎</span>`:`<span class="tag m">已连接大模型</span>`}${szTag("课中",true)}<a class="btn sm" href="#s-free" title="不是实训内容，用自己的数据做可视化">${ic("search",13)}自由分析</a></div>
+  ${stepFocus(S.step)}
+  ${pStepper()}
+  ${S.step===1?pStep1():S.step===2?pStep2():S.step===3?pStep3():pStep4()}
+  ${S.step>=4&&!S.submitted?aiRulesCard(true):""}
+</div>`};
 
 /* ================= 自由分析（任意数据，无标准答案） ================= */
 const FR_TYPE={num:["数值","b"],cat:["类别",""],date:["日期","m"],text:["文本",""]};
@@ -3467,7 +3617,7 @@ function openFS(i,mark){
   $("#fsClose").onclick=()=>{el.hidden=true;el.innerHTML=""};
 }
 function openResModal(id){
-  const r=RES_LIST.find(x=>x.id===id);if(!r)return;
+  const r=RESL().find(x=>x.id===id);if(!r)return;
   markSeen(id);let idx=0;const el=$("#fs");el.hidden=false;
   function draw(){
     let body="";
@@ -3540,8 +3690,8 @@ function bind(){
   document.querySelectorAll("[data-sidetab]").forEach(b=>b.onclick=()=>{S.sideTab=b.dataset.sidetab;render()});
   document.querySelectorAll("[data-openres]").forEach(b=>b.onclick=()=>openResModal(b.dataset.openres));
   document.querySelectorAll("[data-toast]").forEach(b=>b.onclick=()=>toast(b.dataset.toast));
-  document.querySelectorAll("[data-copyp]").forEach(b=>b.onclick=()=>{const p=STU_PROMPTS.find(x=>x.id===b.dataset.copyp);if(!p)return;navigator.clipboard?.writeText(p.text).catch(()=>{});toast("已复制提示词："+p.title)});
-  document.querySelectorAll("[data-fillp]").forEach(b=>b.onclick=()=>{const p=STU_PROMPTS.find(x=>x.id===b.dataset.fillp);const ta=$("#in");if(p&&ta){ta.value=p.text;ta.focus();toast("已填入对话输入框，按 Enter 发送")}});
+  document.querySelectorAll("[data-copyp]").forEach(b=>b.onclick=()=>{const p=stuPrompts().find(x=>x.id===b.dataset.copyp);if(!p)return;navigator.clipboard?.writeText(p.text).catch(()=>{});toast("已复制提示词："+p.title)});
+  document.querySelectorAll("[data-fillp]").forEach(b=>b.onclick=()=>{const p=stuPrompts().find(x=>x.id===b.dataset.fillp);const ta=$("#in");if(p&&ta){ta.value=p.text;ta.focus();toast("已填入对话输入框，按 Enter 发送")}});
   document.querySelectorAll("[data-stusel]").forEach(b=>b.onclick=()=>{S.stuSel=+b.dataset.stusel;render()});
   document.querySelectorAll("[data-stuquick]").forEach(b=>b.onclick=()=>{S.stuSel=+b.dataset.stuquick;S.stuTab="list";location.hash="t-stu"});
   const RTXT0={peer:"管理建议要独立完成，用自己的分析和大屏上的数据来写。",behind:"你的进度比大部分同学慢一些，有卡住的地方可以举手。",wrongver:"多次核对不一致，先回到口径定义再重新生成。",board:"答题板错题较多，对照大屏和核对结果再检查一遍。",post:"课后测成绩偏低，请课后复习本讲知识点。",gain:"课后测没有进步，请对照解析复习错题。"};
@@ -3670,17 +3820,17 @@ function bind(){
   document.querySelectorAll("[data-bd]").forEach(el=>el.oninput=e=>{S.bd[el.dataset.bd]=e.target.value});
   if($("#gradeBtn"))$("#gradeBtn").onclick=async()=>{
     let g;try{g=await API.post("/api/board/grade",{answers:S.bd})}catch(e){toast("批改失败："+e.message);return}
-    S.bdFB=boardFB(g);render();
+    S.bdFB=PK()?pBoardFB(g):boardFB(g);render();
   };
   if($("#ovTa"))$("#ovTa").oninput=e=>{S.ovDraft=e.target.value;const c=$("#ovCnt");if(c)c.textContent=e.target.value.trim().length+" / 80 字"};
   if($("#ovBtn"))$("#ovBtn").onclick=async()=>{const t=(S.ovDraft||"").trim();
-    if(t.length<80){toast("至少写 80 字，把价格、质量、交付、集中度串起来");return}
+    if(t.length<80){toast(PK()?"至少写 80 字，把各维度的判断和数据串起来":"至少写 80 字，把价格、质量、交付、集中度串起来");return}
     if(!confirm("提交后初稿锁定，不能再改。确定提交吗？"))return;
     S.ovBusy=true;render();
     try{S.ov=await API.post("/api/overall",{text:t});toast("初稿已锁定，看看 AI 参考结论和你差在哪")}catch(e){toast(e.message)}finally{S.ovBusy=false;render()}};
   if($("#submitWorkBtn"))$("#submitWorkBtn").onclick=async()=>{try{await API.post("/api/submit",{answers:{}})}catch(e){toast("提交失败："+e.message);return}S.submitted=true;toast("恭喜！实训大屏与答题板已成功归档");render()};
 }
-loadAuth().then(route);
+Promise.all([loadAuth(),loadTask()]).then(route);
 document.querySelector(".me").onclick=()=>{if(S.role==="s")switchStudent()};
 })();
 </script>

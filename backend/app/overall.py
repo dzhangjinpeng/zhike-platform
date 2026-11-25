@@ -87,11 +87,11 @@ def scrub(text: str, allowed: set[str]) -> str:
     return re.sub(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?%?|\d+\.\d+%?|\d+%", sub, text)
 
 
-def coverage(text: str) -> list[dict]:
+def coverage(text: str, dims: list | None = None) -> list[dict]:
     """程序判断学生写到了哪些维度：关键词命中算写到，该句里带数字算“有数据”。"""
     sents = [x for x in re.split(r"[。；;！!？?\n]", text) if x.strip()]
     out = []
-    for key, name, words, need in DIMS:
+    for key, name, words, need in dims or DIMS:
         hit = [x for x in sents if any(w in x for w in words)]
         out.append({"key": key, "name": name, "need": need, "hit": bool(hit),
                     "data": any(re.search(r"\d", x) for x in hit)})
@@ -136,22 +136,24 @@ def _rule_report(fx: dict) -> dict:
     ], "comment": ""}
 
 
-def generate(m: Metrics, student: str, cov: list[dict]) -> dict:
-    fx = facts(m)
-    base = _rule_report(fx)
+def generate(m: Metrics, student: str, cov: list[dict], t=None) -> dict:
+    fx = t.facts(m) if t else facts(m)
+    base = {"sections": t.rule_report(fx), "comment": ""} if t else _rule_report(fx)
+    dims = t.dims if t else DIMS
     if llm.is_mock():
         base["comment"] = _rule_comment(cov)
         base["source"] = "rule"
         return base
     try:
         from .prompts import OVERALL_SYSTEM
+        system = OVERALL_SYSTEM if not t else _pack_system(t)
         missed = [c["name"] for c in cov if not c["hit"]]
         nodata = [c["name"] for c in cov if c["hit"] and not c["data"] and c["key"] != "advice"]
-        raw = llm._chat_json(OVERALL_SYSTEM, json.dumps(
+        raw = llm._chat_json(system, json.dumps(
             {"计算层事实": fx, "学生初稿": student, "程序判断_未写到的维度": missed, "程序判断_写到但没引用数据的维度": nodata},
             ensure_ascii=False))
         allowed = _numbers(fx)
-        keys = {d[0]: d[1] for d in DIMS}
+        keys = {d[0]: d[1] for d in dims}
         secs = []
         for x in raw.get("sections") or []:
             k = x.get("key")
@@ -165,6 +167,19 @@ def generate(m: Metrics, student: str, cov: list[dict]) -> dict:
         base["comment"] = _rule_comment(cov)
         base["source"] = "rule"
         return base
+
+
+def _pack_system(t) -> str:
+    dims = "、".join(f"{d[0]} {d[1]}" for d in t.dims)
+    return f"""你是财务大数据实训 AI 助手。学生已经独立写完了「{t.company}{t.name}」整体分析结论的初稿（已锁定）。
+平台程序算好了全部指标（计算层事实），并判断了学生初稿漏写或没引用数据的维度。
+你的任务：
+1. 写一份参考结论，按 6 个维度各一段：{dims}。
+   - 每段 60–120 字，先给判断，再用计算层事实里的数字支撑；数字必须原样照抄计算层事实，不得自己计算、换算或四舍五入。
+   - 行业均值是算术平均，容易受极端值影响，引用时结合中位数说明。
+   - advice 段先用一句话给出整体判断，再给 2–3 条可执行措施。
+2. comment：对学生初稿的点评（不超过 120 字），先肯定写得好的地方，再指出漏掉的维度和缺少数据支撑之处，提醒学生用自己的话修改。
+输出 JSON：{{"sections": [{{"key": "...", "text": "..."}}, ...], "comment": "..."}}"""
 
 
 def _rule_comment(cov: list[dict]) -> str:
@@ -183,12 +198,15 @@ def submit(s, text: str) -> dict:
     text = (text or "").strip()
     if s.overall:
         raise ValueError("整体分析结论已经提交，初稿不能再修改")
+    from . import pack
+    t = pack.get(getattr(s, "task", ""))
     if len(text) < MIN_LEN:
-        raise ValueError(f"请至少写 {MIN_LEN} 字（现在 {len(text)} 字），把价格、质量、交付、集中度串起来下结论")
-    cov = coverage(text)
-    ai = generate(s.standard, text, cov)
+        why = "把各个维度串起来下结论" if t else "把价格、质量、交付、集中度串起来下结论"
+        raise ValueError(f"请至少写 {MIN_LEN} 字（现在 {len(text)} 字），{why}")
+    cov = coverage(text, t.dims if t else None)
+    ai = generate(s.standard, text, cov, t)
     sim = max((difflib.SequenceMatcher(None, text, t).ratio() for t in s.ai_texts if t), default=0.0)
     s.overall = {"text": text, "cov": cov, "score": score(cov), "ai": ai, "sim": round(sim, 3), "ts": time.time()}
     s.ai_texts.append("".join(x["text"] for x in ai["sections"]))
-    s.log("overall", f"提交整体分析结论（{len(text)} 字，覆盖 {sum(c['hit'] for c in cov)}/6 个维度）")
+    s.log("overall", f"提交整体分析结论（{len(text)} 字，覆盖 {sum(c['hit'] for c in cov)}/{len(cov)} 个维度）")
     return s.overall

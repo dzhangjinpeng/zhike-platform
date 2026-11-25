@@ -4,9 +4,15 @@ from __future__ import annotations
 import time
 from datetime import datetime
 
-from . import chartqa, roster, config, quiz, store, warning
+from . import chartqa, course, pack, roster, config, quiz, store, warning
 
 STEP_NAMES = ["未上线", "① 上传数据", "② AI 生成", "③ 平台核对", "④ 仿真推演", "⑤ 答题板", "已提交"]
+# 4.2–4.4 没有仿真推演：核对通过后填答题板，答题板全对后写整体结论
+PACK_STEP_NAMES = ["未上线", "① 调用数据", "② AI 生成", "③ 平台核对", "④ 答题板", "⑤ 整体结论", "已提交"]
+
+
+def names() -> list[str]:
+    return STEP_NAMES if course.task() == "4.1" else PACK_STEP_NAMES
 ERR_LABELS = [("比重", "营收占比口径错误"), ("偏离", "偏离度口径错误"), ("合格率", "合格率口径错误"),
               ("交付", "交付率口径错误"), ("采购金额", "采购金额汇总错误")]
 
@@ -28,6 +34,8 @@ def step(s: store.Session) -> int:
         return 1
     if not s.versions:
         return 2
+    if getattr(s, "task", "4.1") != "4.1":
+        return 3 if not s.versions[-1].ok else 4
     if not s.versions[-1].ok or not _has(s, "sim"):
         return 3
     return 4
@@ -45,7 +53,7 @@ def summary(s: store.Session, now: float | None = None) -> dict:
     last = s.events[-1] if s.events else None
     return {
         "sid": s.id, "name": s.name, "no": s.no, "pc": s.pc, "bot": s.bot,
-        "step": step(s), "step_name": STEP_NAMES[step(s)],
+        "step": step(s), "step_name": names()[step(s)],
         "versions": len(vs), "mis": mis, "passed": passed, "fixed": mis and passed,
         "first_ok": bool(vs) and vs[0].ok,
         "integ": len(s.integrity),
@@ -64,10 +72,13 @@ def summary(s: store.Session, now: float | None = None) -> dict:
 
 
 def evaluate(ss: list[store.Session], now: float) -> dict:
-    return warning.evaluate(ss, step, STEP_NAMES, _err_labels_of, now)
+    return warning.evaluate(ss, step, names(), _err_labels_of, now)
 
 
 def _err_labels_of(v: store.Version) -> set[str]:
+    t = pack.get(course.task())
+    if t:   # 4.2–4.4：按指标名归类（核对行带 field）
+        return {(t.field(c["field"]).name if c.get("field") else c["name"]) + "口径错误" for c in v.checks if not c["ok"]}
     return {next((lab for key, lab in ERR_LABELS if key in c["name"]), c["name"]) for c in v.checks if not c["ok"]}
 
 
@@ -111,7 +122,7 @@ def overview() -> dict:
     # 花名册：未登录的学生也列出来
     joined = {x["name"] for x in sums}
     absent = [{"sid": None, "name": n, "no": roster.number_of(n), "pc": f"{i + 1:02d}号机", "step": 0,
-               "step_name": STEP_NAMES[0], "online": False}
+               "step_name": names()[0], "online": False}
               for i, n in enumerate(config.ROSTER["students"]) if n not in joined]
 
     return {
@@ -132,7 +143,7 @@ def overview() -> dict:
             "integrity": _series(ss, now, lambda s: [e["ts"] for e in s.events if e["kind"] == "integrity"]),
         },
         "steps": steps[1:],
-        "step_names": STEP_NAMES[1:],
+        "step_names": names()[1:], "task": course.task(),
         "errors": sorted(({"name": k, "count": v} for k, v in err.items()), key=lambda e: -e["count"]),
         "errors_base": len(gen),
         "alerts": al,
@@ -149,7 +160,7 @@ def detail(s: store.Session) -> dict:
     out["answers"] = s.answers
     out["overall"] = s.overall
     out["checks"] = s.versions[-1].checks if s.versions else []
-    out["qa"] = chartqa.evaluate(s.versions[-1]) if s.versions else None
+    out["qa"] = chartqa.evaluate(s.versions[-1]) if s.versions and getattr(s, "task", "4.1") == "4.1" else None
     out["errors"] = sorted(_err_labels(s))
     out["quiz"] = {k: quiz.result(s, k) for k in quiz.KINDS}
     end = next((e["ts"] for e in s.events if e["kind"] == "submit"), s.events[-1]["ts"] if s.events else s.created)

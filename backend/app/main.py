@@ -21,6 +21,9 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from . import pack
+from .pack import flow as pflow
+from .pack.fin import DataMissing
 from . import auth, chartqa, config, course, demo, evaluation, free, kb, llm, mentor, notices, overall, promptcheck, quiz, report, resources, roster, store, style, teacher, warning
 from .cleaning import CleanError, clean, load_sample, read_frames
 from .compute import INDICATORS, STANDARD_FORMULAS, check, code_text, compute
@@ -50,6 +53,11 @@ async def lifespan(_app):
 app = FastAPI(title="知课 AI 实训平台", version="0.1.0", lifespan=lifespan)
 
 WRONG_PANEL = {"ratio": "trend_ratio", "dev": "dev_table", "on": "on_avg", "min": "low_pass"}
+
+
+def _pk(s: store.Session) -> bool:
+    """会话属于 4.2–4.4 实训包"""
+    return getattr(s, "task", "4.1") in pack.nos()
 
 
 def _session(sid: str) -> store.Session:
@@ -144,7 +152,7 @@ def new_session(body: JoinIn | None = None):
     # 平台不收集姓名：填了机位号就以机位号作为学生标识
     name = pc if re.search(r"\d", pc) else body.name.strip()[:20]
     old = store.get(body.sid) if body.sid else None
-    if not (old and old.name == (name or old.name)):
+    if not (old and old.name == (name or old.name) and old.task == course.task()):   # 老师换了「本讲」后，旧任务的记录不再接续
         old = next((x for x in store.all_sessions() if name and x.name == name), None)
     if old:   # 刷新页面或切换到已有机位：接上这个机位原来的记录，不新建、不删除
         old.last_seen = time.time()
@@ -162,7 +170,7 @@ def seats():
     for s in store.all_sessions():
         if s.pc:
             k = teacher.step(s)
-            out[s.pc] = {"step": k, "step_name": teacher.STEP_NAMES[k], "submitted": bool(s.submitted)}
+            out[s.pc] = {"step": k, "step_name": teacher.names()[k], "submitted": bool(s.submitted)}
     return out
 
 
@@ -170,7 +178,19 @@ def seats():
 def session_state(sid: str):
     """学生端刷新后恢复进度。"""
     s = _session(sid)
+    if _pk(s):
+        return {
+            "step": min(teacher.step(s), 5), "task": s.task, "spec": pflow.state_extra(s)["spec"],
+            "clean": {"files": s.clean.files, "log": s.clean.log, "rows": sum(f["rows"] for f in s.clean.files), "case": pflow.case_info(s)} if s.clean else None,
+            "versions": [{"id": v.id, "no": v.no, "file": f"{s.clean.company}{pack.get(s.task).name}大屏_v{v.no}.html", "time": v.time, "wrong": not v.ok}
+                         for v in s.versions],
+            "msgs": s.msgs, "integrity": len(s.integrity),
+            "answers": s.answers, "board": s.board, "submitted": s.submitted, "overall": s.overall, "sim": None,
+            "quiz": {k: quiz.result(s, k) for k in ("pre", "post")},
+            "seen": sorted({e.get("rid") for e in s.events if e["kind"] == "res" and e.get("rid")}),
+        }
     return {
+        "task": "4.1",
         "step": min(teacher.step(s), 5),
         "clean": {"files": s.clean.files, "log": s.clean.log, "rows": int(len(s.clean.detail)), "case": _case_info(s.clean)} if s.clean else None,
         "versions": [{"id": v.id, "no": v.no, "file": f"{s.clean.company}采购分析大屏_v{v.no}.html", "time": v.time, "wrong": not v.ok}
@@ -197,6 +217,11 @@ def load_class_case():
 
 def load_data(s: store.Session, frames=None, company: str | None = None) -> dict:
     """第 1 步：载入并清洗数据（frames 为空时用资源中心数据）。"""
+    if _pk(s):
+        try:
+            return pflow.load(s)
+        except DataMissing as e:
+            raise HTTPException(400, str(e)) from e
     try:
         res = clean(frames, company=company) if frames else load_class_case()
     except CleanError as e:
@@ -278,6 +303,8 @@ def chat(body: ChatIn):
     text = body.text.strip()
     if not text:
         raise HTTPException(400, "消息不能为空")
+    if _pk(s):
+        return pflow.chat(s, text)
     refs = kb.search(text)
     parsed = llm.parse_turn(text, s.history, refs)
     s.history.append(text)
@@ -376,7 +403,9 @@ def dashboard(vid: str, download: bool = False):
     _, v = hit
     headers = {}
     if download:
-        fname = quote(v.metrics.agg["company"] + f"采购分析大屏_v{v.no}.html")
+        s0 = hit[0]
+        nm = pack.get(s0.task).name if _pk(s0) else "采购分析"
+        fname = quote(v.metrics.agg["company"] + f"{nm}大屏_v{v.no}.html")
         headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{fname}"
     return HTMLResponse(v.html, headers=headers)
 
@@ -386,6 +415,8 @@ def version_check(vid: str):
     s, v = _version(vid)
     if not any(e["kind"] == "check" and e.get("no") == v.no for e in s.events):
         s.log("check", f"查看 v{v.no} 平台核对结果", no=v.no)
+    if _pk(s):
+        return pflow.check_view(s, v)
     return {"checks": v.checks, "ok": all(c["ok"] for c in v.checks), "clean_log": s.clean.log,
             "unstated": RATIO_REMIND if v.own is not None and "ratio" not in v.own else "", "qa": chartqa.evaluate(v),
             "code": code_text(v.formulas, v.checks, v.metrics.agg["detail_file"]), "formulas": v.formulas}
@@ -427,7 +458,7 @@ class BoardIn(BaseModel):
 @app.post("/api/board/grade")
 def board(body: BoardIn):
     s = _ready(_session(body.sid))
-    g = grade(body.answers, s.standard)
+    g = pflow.grade(s, body.answers) if _pk(s) else grade(body.answers, s.standard)
     s.board, s.answers = g, body.answers
     adv = str(body.answers.get("adv", "")).strip()
     best = max(((difflib.SequenceMatcher(None, adv, t).ratio(), t) for t in s.ai_texts if t), default=(0.0, "")) if adv else (0.0, "")
@@ -446,7 +477,7 @@ def overall_submit(body: OverallIn):
     """整体分析结论：学生初稿提交后锁定，再返回 AI 参考结论与逐维度对照。"""
     s = _ready(_session(body.sid))
     if not (s.board and s.board["all"]):
-        raise HTTPException(400, "先把答题板 11 空全部做对，再写整体分析结论")
+        raise HTTPException(400, "先把答题板全部做对，再写整体分析结论")
     try:
         return overall.submit(s, body.text)
     except ValueError as e:
@@ -496,8 +527,8 @@ def inbox(sid: str):
 def quiz_get(kind: str, sid: str | None = None):
     if kind not in quiz.KINDS:
         raise HTTPException(404, "测验不存在")
-    out = quiz.public(kind)
     s = store.get(sid) if sid else None
+    out = quiz.public(kind, s.task if s else None)
     out["result"] = quiz.result(s, kind) if s else None
     return out
 
@@ -692,6 +723,12 @@ def demo_seat_reset():
 @app.get("/api/versions/{vid}/export.xlsx")
 def export(vid: str):
     s, v = _version(vid)
+    if _pk(s):
+        from .pack.export import build as pbuild
+        data = pbuild(pack.get(s.task), v, s.clean.log)
+        name = quote(f"{v.metrics.agg['company']}{pack.get(s.task).name}_计算底稿_v{v.no}.xlsx")
+        return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}"})
     data = build_xlsx(v.metrics, v.checks, f"v{v.no}", s.clean.log, s.last_sim)
     name = quote(f"{v.metrics.agg['company']}采购分析_计算底稿_v{v.no}.xlsx")
     return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -946,9 +983,27 @@ def course_get():
 @app.post("/api/teacher/course")
 def course_set(body: dict):
     try:
-        return course.save(str(body.get("name") or ""), str(body.get("outline") or ""), str(body.get("current") or ""))
+        out = course.save(str(body.get("name") or ""), str(body.get("outline") or ""), str(body.get("current") or ""))
     except course.CourseError as e:
         raise HTTPException(400, str(e)) from e
+    # 切换到一个还没有课堂数据的任务：按一节课的节奏自动生成这个任务的班级数据（与开机时相同）
+    if os.getenv("ZHIKE_AUTO_CLASS", "1") != "0" and not store.all_sessions():
+        teacher_demo(DemoIn(seconds=int(float(os.getenv("ZHIKE_CLASS_MINUTES", "45")) * 60)))
+    return out
+
+
+@app.get("/api/task")
+def task_info():
+    """当前「本讲」对应的实训任务（学生端据此显示 4.1 或 4.2–4.4 的工作台）"""
+    t = course.task()
+    p = pack.get(t)
+    if not p:
+        return {"task": t, "name": "采购分析", "pack": False}
+    try:
+        std = p.compute()
+    except DataMissing as e:
+        return {"task": t, "name": p.name, "pack": True, "error": str(e), "spec": p.spec(None), "kps": quiz.bank(t)["kps"]}
+    return {"task": t, "name": p.name, "pack": True, "spec": p.spec(std), "kps": quiz.bank(t)["kps"]}
 
 
 @app.get("/api/teacher/system")

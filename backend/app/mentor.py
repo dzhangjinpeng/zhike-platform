@@ -13,13 +13,23 @@ DEFAULT = config.SAMPLE.parent / "mentor_default.json"
 _lock = threading.Lock()
 
 
+def _paths() -> tuple:
+    """每个任务一套导师与岗位标准：4.1 沿用 mentor.json，4.2–4.4 用 mentor_4.x.json"""
+    from . import course
+    t = course.task()
+    if t == "4.1":
+        return PATH, DEFAULT
+    return PATH.with_name(f"mentor_{t}.json"), DEFAULT.with_name(f"mentor_default_{t}.json")
+
+
 class MentorError(ValueError):
     pass
 
 
 def get() -> dict | None:
     try:
-        p = PATH if PATH.exists() else DEFAULT
+        path, default = _paths()
+        p = path if path.exists() else default
         d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
     except (OSError, json.JSONDecodeError):
         return None
@@ -50,15 +60,16 @@ def save(body: dict) -> dict:
         raise MentorError("岗位标准最多 8 条")
     d = {"name": name, "title": title or "企业导师", "org": org, "standards": stds,
          "time": datetime.now().strftime("%m-%d %H:%M")}
+    path = _paths()[0]
     with _lock:
-        PATH.parent.mkdir(parents=True, exist_ok=True)
-        PATH.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
     return d
 
 
 def reset() -> None:
     with _lock:
-        PATH.unlink(missing_ok=True)
+        _paths()[0].unlink(missing_ok=True)
 
 
 def review(adv: str) -> dict | None:

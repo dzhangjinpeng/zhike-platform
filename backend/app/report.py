@@ -33,6 +33,23 @@ BOARD_COLS = [("y22", "首年采购额"), ("y24", "末年采购额"), ("r24", "�
 LEVELS = [(90, "优秀"), (75, "良好"), (60, "合格"), (0, "待提升")]
 
 
+def _pack():
+    from . import course, pack
+    return pack.get(course.task())
+
+
+def rules() -> list:
+    t = _pack()
+    return t.rules if t else RULES
+
+
+def board_cols() -> list:
+    t = _pack()
+    if not t:
+        return BOARD_COLS
+    return [(b.key, b.label.replace("2024 年", "").replace("康佳医疗", "")[:10]) for b in t.blanks] + [("adv", "管理建议")]
+
+
 def _level(total: float | None) -> str:
     if total is None:
         return "缺勤"
@@ -45,7 +62,7 @@ def _comment(x: dict, errs: list[str]) -> str:
         return "本节课未登录实训平台"
     parts = []
     if x.get("unstated") and x["passed"]:
-        parts.append("营收占比口径始终未写明（平台按标准口径计算）")
+        parts.append(("营收占比" if not _pack() else "部分指标") + "口径始终未写明（平台按标准口径计算）")
     elif x["passed"] and x["first_ok"]:
         parts.append("口径一次写对")
     elif x["fixed"]:
@@ -57,7 +74,7 @@ def _comment(x: dict, errs: list[str]) -> str:
     if x.get("prompt") is not None and x["versions"]:
         parts.append(f"提示词规范 {x['prompt']}/5")
     if x["board"] is not None:
-        parts.append(f"答题板 {x['board']}/11")
+        parts.append(f"答题板 {x['board']}/{len(board_cols())}")
     elif x["versions"]:
         parts.append(f"停在「{x['step_name']}」，未完成答题板")
     if x["post"] is None and x["versions"]:
@@ -94,6 +111,9 @@ def _ratio_credit(s: store.Session) -> float:
 
 
 def ratio_unstated(s: store.Session) -> bool:
+    t = _pack()
+    if t:
+        return bool(s.versions) and any(all(v.own is not None and f.key not in v.own for v in s.versions) for f in t.fields)
     return bool(s.versions) and all(v.own is not None and "ratio" not in v.own for v in s.versions)
 
 
@@ -104,6 +124,11 @@ def _prompt_pts(s: store.Session) -> int:
 
 
 def _score(s: store.Session, x: dict) -> dict:
+    t = _pack()
+    if t:
+        pts = t.score(s, x)
+        deduct = 5 * x["integ"]
+        return {"pts": pts, "deduct": deduct, "total": round(max(0, sum(pts) - deduct), 1)}
     b = (s.board or {}).get("ok", {})
     hit = lambda k, pts: pts if b.get(k) else 0
     amt = 2 * _row_credit(s, lambda n: "采购金额" in n and "比重" not in n) + 2 * _ratio_credit(s)
@@ -132,7 +157,7 @@ def class_report() -> dict:
         if x.get("sid"):
             r.update(_score(sess[x["sid"]], x))
             ss = sess[x["sid"]]
-            r["answers"] = {k: str((ss.answers or {}).get(k, "")) for k, _ in BOARD_COLS} if ss.answers else None
+            r["answers"] = {k: str((ss.answers or {}).get(k, "")) for k, _ in board_cols()} if ss.answers else None
             r["ok"] = dict((ss.board or {}).get("ok", {})) or None
             oa = ss.overall or {}
             r["overall"] = {"text": oa["text"], "score": oa["score"], "sim": round(oa.get("sim", 0) * 100),
@@ -164,8 +189,8 @@ def class_report() -> dict:
         "max": max(scored) if scored else None, "min": min(scored) if scored else None,
         "dist": dist, "errors": ov["errors"][:3],
         "pre_avg": q["pre"]["avg"], "post_avg": q["post"]["avg"],
-        "board_cols": [{"key": k, "name": n} for k, n in BOARD_COLS],
-        "rules": [{"short": a, "name": n, "pts": p, "how": h} for a, n, p, h in RULES],
+        "board_cols": [{"key": k, "name": n} for k, n in board_cols()],
+        "rules": [{"short": a, "name": n, "pts": p, "how": h} for a, n, p, h in rules()],
         "check_note": CHECK_NOTE, "deduct_note": DEDUCT,
         "eval_weights": [{"key": k, "name": evaluation.NAMES[k], "weight": w} for k, w in evaluation.WEIGHTS.items()],
         "rows": rows,
@@ -209,18 +234,19 @@ def report_xlsx() -> bytes:
     s2.column_dimensions["A"].width, s2.column_dimensions["B"].width = 18, 24
 
     s4 = wb.create_sheet("答题板明细")
-    s4.append(["机位号", "学号"] + [n for _, n in BOARD_COLS] + ["答对空数"])
+    BC = board_cols()
+    s4.append(["机位号", "学号"] + [n for _, n in BC] + ["答对空数"])
     red = Font(color="DC2626")
     for x in r["rows"]:
         if not x.get("answers"):
             continue
-        s4.append([_who(x), x["no"]] + [x["answers"][k] for k, _ in BOARD_COLS] + [x["board"]])
-        for j, (k, _) in enumerate(BOARD_COLS):
+        s4.append([_who(x), x["no"]] + [x["answers"][k] for k, _ in BC] + [x["board"]])
+        for j, (k, _) in enumerate(BC):
             if x["ok"] and not x["ok"].get(k, True):
                 s4.cell(row=s4.max_row, column=3 + j).font = red
     for c in s4[1]:
         c.font, c.fill = Font(bold=True, color="FFFFFF"), fill
-    for i, w in enumerate([12, 12] + [12] * (len(BOARD_COLS) - 1) + [60, 9], 1):
+    for i, w in enumerate([12, 12] + [12] * (len(BC) - 1) + [60, 9], 1):
         s4.column_dimensions[get_column_letter(i)].width = w
     s4.append([])
     s4.append(["说明：红色为程序判错的空；只列出提交过答题板的学生。"])
@@ -260,7 +286,8 @@ def report_xlsx() -> bytes:
                "未评的维度不参与加权，按已有维度权重重新折算；没有填写企业导师时不启用企业导师评价。"])
 
     s3 = wb.create_sheet("计分规则")
-    s3.append(["任务清单（4.1 采购分析任务评价表）", "分值", "平台计算方法"])
+    t = _pack()
+    s3.append([f"任务清单（{t.no + ' ' + t.name if t else '4.1 采购分析'}任务评价表）", "分值", "平台计算方法"])
     for x in r["rules"]:
         s3.append([x["name"], x["pts"], x["how"]])
     s3.append(["合计", 100, ""])
