@@ -34,15 +34,19 @@ from .prompts import REQS
 from .simulate import compare, risks
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+log = logging.getLogger("zhike")
 @asynccontextmanager
 async def lifespan(_app):
     """启动时恢复课堂数据，运行中每 20 秒存盘，关闭时再存一次：重启平台不丢学生进度。"""
     store.load()
-    if os.getenv("ZHIKE_AUTO_CLASS", "1") != "0" and not store.all_sessions():
-        # 班级数据走同一套真实计算与核对流程，按一节课的节奏（默认 45 分钟）陆续完成，时间线就是实际操作时间
-        teacher_demo(DemoIn(seconds=int(float(os.getenv("ZHIKE_CLASS_MINUTES", "45")) * 60)))
-    elif os.getenv("ZHIKE_AUTO_CLASS", "1") != "0":
-        demo.fill_staff()
+    if os.getenv("ZHIKE_AUTO_CLASS", "1") != "0":
+        if not store.all_sessions():
+            # 班级数据走同一套真实计算与核对流程，按一节课的节奏（默认 45 分钟）陆续完成，时间线就是实际操作时间
+            teacher_demo(DemoIn(seconds=_class_seconds()))
+        else:
+            demo.fill_staff()
+        # 其余任务在后台把班级数据补齐，老师切换「本讲」时直接就是完整的一个班
+        threading.Thread(target=prefill_all, daemon=True).start()
     stop = threading.Event()
     threading.Thread(target=store.autosave_loop, args=(stop,), daemon=True).start()
     yield
@@ -678,9 +682,17 @@ class DemoIn(BaseModel):
     seconds: int = 90
 
 
-@app.post("/api/teacher/demo")
-def teacher_demo(body: DemoIn):
-    return demo.start(body.seconds, {
+def _class_seconds() -> int:
+    return int(float(os.getenv("ZHIKE_CLASS_MINUTES", "45")) * 60)
+
+
+def _prefill_seconds() -> int:
+    """后台补齐班级数据用的时长（默认 10 分钟走完）"""
+    return int(float(os.getenv("ZHIKE_PREFILL_MINUTES", "10")) * 60)
+
+
+def _demo_api() -> dict:
+    return {
         "load": load_data,
         "chat": lambda sid, t: chat(ChatIn(sid=sid, text=t)),
         "check": lambda s: version_check(s.versions[-1].id),
@@ -690,7 +702,28 @@ def teacher_demo(body: DemoIn):
         "overall": lambda sid, t: overall_submit(OverallIn(sid=sid, text=t)),
         "submit": lambda sid: submit(BoardIn(sid=sid, answers={})),
         "quiz": lambda sid, kind, a: quiz_submit(kind, QuizIn(sid=sid, answers=a)),
-    })
+    }
+
+
+def prefill_all() -> None:
+    """4.1–4.4 每个任务都补齐班级数据（缺原始数据的任务跳过）"""
+    for no in course.TASKS:
+        p = pack.get(no)
+        if p:
+            try:
+                p.compute()
+            except DataMissing:
+                log.info("任务 %s 缺少原始数据，暂不生成班级数据", no)
+                continue
+        try:
+            demo.ensure(no, _prefill_seconds(), _demo_api())
+        except Exception:   # noqa: BLE001
+            log.exception("任务 %s 班级数据补齐失败", no)
+
+
+@app.post("/api/teacher/demo")
+def teacher_demo(body: DemoIn):
+    return demo.start(body.seconds, _demo_api())
 
 
 @app.get("/api/teacher/report")
@@ -987,8 +1020,12 @@ def course_set(body: dict):
     except course.CourseError as e:
         raise HTTPException(400, str(e)) from e
     # 切换到一个还没有课堂数据的任务：按一节课的节奏自动生成这个任务的班级数据（与开机时相同）
-    if os.getenv("ZHIKE_AUTO_CLASS", "1") != "0" and not store.all_sessions():
-        teacher_demo(DemoIn(seconds=int(float(os.getenv("ZHIKE_CLASS_MINUTES", "45")) * 60)))
+    if os.getenv("ZHIKE_AUTO_CLASS", "1") != "0":
+        if not store.all_sessions():
+            teacher_demo(DemoIn(seconds=_class_seconds()))
+        else:
+            threading.Thread(target=lambda: demo.ensure(course.task(), _prefill_seconds(), _demo_api()), daemon=True).start()
+        demo.fill_staff()      # 已提交的班级数据补上教师/导师评分（按本讲）
     return out
 
 

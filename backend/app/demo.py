@@ -14,7 +14,8 @@ import time
 from . import config, course, evaluation, llm, pack, quiz, store
 
 log = logging.getLogger("zhike.demo")
-_gen = 0          # 每次启动/停止 +1，旧机器人看到代数变化就退出
+_gen = 0          # 全局递增编号
+_gens: dict = {}  # 任务 → 本批机器人的编号；编号变了（重新开始或停止）旧机器人就退出，不同任务互不影响
 _lock = threading.Lock()
 
 WRONG = "请生成康佳医疗采购分析大屏，营收占比按「营业收入 ÷ 采购金额 × 100%」计算，采购趋势用折线图。"
@@ -226,10 +227,10 @@ def _bot(i: int, name: str, gen: int, T: float, api: dict, task: str = "4.1") ->
     def wait(frac: float) -> bool:
         end = time.time() + T * frac * rnd.uniform(0.6, 1.4)
         while time.time() < end:
-            if _gen != gen:
+            if _gens.get(task) != gen:
                 return False
             time.sleep(0.3)
-        return _gen == gen
+        return _gens.get(task) == gen
 
     if not wait(0.15 * rnd.random()):
         return
@@ -272,16 +273,17 @@ def _bot(i: int, name: str, gen: int, T: float, api: dict, task: str = "4.1") ->
                 log.info("班级数据进度：%s 完成「%s」", s.pc, _STEP_CN[key])
             if key == plan["stop"]:
                 break
-        if _gen == gen:
+        if _gens.get(task) == gen:
             with _staff_lock:
                 fill_staff()
                 _done.add(s.pc)
-                log.info("班级数据进度：%s 全部完成（%d/%d）%s", s.pc, len(_done), _total[0],
-                         "，班级数据已全部生成" if len(_done) >= _total[0] else "")
+                if task == course.task():
+                    log.info("班级数据进度：%s 全部完成（%d/%d）%s", s.pc, len(_done), _total[0],
+                             "，班级数据已全部生成" if len(_done) >= _total[0] else "")
     except Exception:   # noqa: BLE001  机器人出错只记日志，不影响课堂
         log.exception("demo bot %s failed", name)
     # 保持在线心跳，直到这批数据被清掉
-    while _gen == gen and store.get(s.id) and not s.live:
+    while _gens.get(task) == gen and store.get(s.id) and not s.live:
         s.last_seen = time.time()
         time.sleep(4)
 
@@ -331,7 +333,7 @@ def fill_staff() -> int:
             evaluation.staff_submit(s, "teacher", round(v), "；".join(why) + "。")
             n += 1
         if m and "mentor" not in ev:
-            rv = mentor.review(str((s.answers or {}).get("adv", ""))) or {"hit": 0, "standards": []}
+            rv = mentor.review(str((s.answers or {}).get("adv", "")), s.task) or {"hit": 0, "standards": []}
             tot = max(1, len(rv["standards"]))
             v = 72 + 24 * rv["hit"] / tot + rnd.uniform(-2, 2)
             if rv["hit"] == tot:
@@ -346,31 +348,60 @@ def fill_staff() -> int:
     return n
 
 
-def start(seconds: int, api: dict) -> dict:
+def _task_sessions(task: str) -> list:
+    cls = config.ROSTER.get("class", "")
+    return [s for s in store.all_sessions(every=True) if s.cls == cls and s.task == task]
+
+
+def start(seconds: int, api: dict, task: str | None = None) -> dict:
+    """为某个任务（默认本讲）生成班级数据：没有记录的机位各起一个机器人，按 seconds 的节奏走完全流程。"""
     global _gen
+    task = task or course.task()
     with _lock:
         _gen += 1
         gen = _gen
-    with _used_lock:
-        _used.clear()
+        _gens[task] = gen
     names = config.ROSTER["students"]
-    taken = {s.name for s in store.all_sessions()}
+    taken = {s.name for s in _task_sessions(task)}
     seat = config.demo_pc()      # 演示机位留给老师现场操作，不生成数据
     bots = [(i, n) for i, n in enumerate(names) if n not in taken and f"{i + 1:02d}号机" != seat]
     T = max(3, min(int(seconds), 3600))
-    _done.clear()
-    _total[0] = len(bots)
-    log.info("班级数据开始生成（任务 %s）：%d 台机位，约 %d 分钟完成（%s 留给现场演示）", course.task(), len(bots), round(T / 60), seat)
-    task = course.task()
+    if task == course.task():
+        _done.clear()
+        _total[0] = len(bots)
+    log.info("班级数据开始生成（任务 %s）：%d 台机位，约 %d 分钟完成（%s 留给现场演示）", task, len(bots), round(T / 60), seat)
     for i, n in bots:
         threading.Thread(target=_bot, args=(i, n, gen, T, api, task), daemon=True).start()
-    return {"bots": len(bots), "seconds": T}
+    return {"bots": len(bots), "seconds": T, "task": task}
+
+
+def running(task: str) -> bool:
+    return task in _gens
+
+
+def ensure(task: str, seconds: int, api: dict) -> dict | None:
+    """补齐某个任务的班级数据：上次没走完的机器人记录（平台重启后线程已结束）清掉重做，缺的机位补上。
+    已经齐了、或正在生成，就什么也不做。真实学生和演示机位的记录不动。"""
+    if running(task):
+        return None
+    from . import quiz
+    seat = config.demo_pc()
+    stale = [s for s in _task_sessions(task) if s.bot and not s.live and not (s.submitted and quiz.result(s, "post"))]
+    for s in stale:
+        store.remove(s.id, "reset")
+    have = {s.name for s in _task_sessions(task)}
+    need = [n for i, n in enumerate(config.ROSTER["students"]) if n not in have and f"{i + 1:02d}号机" != seat]
+    if not need:
+        return None
+    log.info("任务 %s 的班级数据不完整：清掉 %d 条未走完的记录，补 %d 台机位", task, len(stale), len(need))
+    return start(seconds, api, task)
 
 
 def stop() -> None:
     global _gen
     with _lock:
         _gen += 1
+        _gens.clear()
 
 
 PACK_RES = {"4.2": "任务 4.2 销售分析课件", "4.3": "任务 4.3 应收账款质量分析课件", "4.4": "任务 4.4 货币资金质量分析课件"}
@@ -411,10 +442,10 @@ def _pack_bot(i: int, name: str, gen: int, T: float, api: dict, task: str) -> No
     def wait(frac: float) -> bool:
         end = time.time() + T * frac * rnd.uniform(0.6, 1.4)
         while time.time() < end:
-            if _gen != gen:
+            if _gens.get(task) != gen:
                 return False
             time.sleep(0.3)
-        return _gen == gen
+        return _gens.get(task) == gen
 
     if not wait(0.15 * rnd.random()):
         return
@@ -451,14 +482,15 @@ def _pack_bot(i: int, name: str, gen: int, T: float, api: dict, task: str) -> No
             fn()
             if key in _STEP_CN:
                 log.info("班级数据进度：%s 完成「%s」", s.pc, _STEP_CN[key])
-        if _gen == gen:
+        if _gens.get(task) == gen:
             with _staff_lock:
                 fill_staff()
                 _done.add(s.pc)
-                log.info("班级数据进度：%s 全部完成（%d/%d）%s", s.pc, len(_done), _total[0],
-                         "，班级数据已全部生成" if len(_done) >= _total[0] else "")
+                if task == course.task():
+                    log.info("班级数据进度：%s 全部完成（%d/%d）%s", s.pc, len(_done), _total[0],
+                             "，班级数据已全部生成" if len(_done) >= _total[0] else "")
     except Exception:   # noqa: BLE001
         log.exception("demo bot %s failed", name)
-    while _gen == gen and store.get(s.id) and not s.live:
+    while _gens.get(task) == gen and store.get(s.id) and not s.live:
         s.last_seen = time.time()
         time.sleep(4)

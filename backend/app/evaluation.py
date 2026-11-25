@@ -34,7 +34,8 @@ def targets(s: store.Session) -> list[str]:
     ev = _ev(s)
     got = [t for t in ev.get("peer_targets", []) if store.get(t)]
     if s.submitted and len(got) < PEER_N:
-        allx = sorted((x for x in store.all_sessions() if x.submitted and x.versions and x.cls == s.cls), key=lambda x: x.created)
+        allx = sorted((x for x in store.all_sessions(every=True) if x.submitted and x.versions and x.cls == s.cls and x.task == s.task),
+                      key=lambda x: x.created)
         ids = [x.id for x in allx]
         if s.id in ids:
             i = ids.index(s.id)

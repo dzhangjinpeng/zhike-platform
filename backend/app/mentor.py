@@ -13,10 +13,10 @@ DEFAULT = config.SAMPLE.parent / "mentor_default.json"
 _lock = threading.Lock()
 
 
-def _paths() -> tuple:
+def _paths(task: str | None = None) -> tuple:
     """每个任务一套导师与岗位标准：4.1 沿用 mentor.json，4.2–4.4 用 mentor_4.x.json"""
     from . import course
-    t = course.task()
+    t = task or course.task()
     if t == "4.1":
         return PATH, DEFAULT
     return PATH.with_name(f"mentor_{t}.json"), DEFAULT.with_name(f"mentor_default_{t}.json")
@@ -26,9 +26,9 @@ class MentorError(ValueError):
     pass
 
 
-def get() -> dict | None:
+def get(task: str | None = None) -> dict | None:
     try:
-        path, default = _paths()
+        path, default = _paths(task)
         p = path if path.exists() else default
         d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
     except (OSError, json.JSONDecodeError):
@@ -72,8 +72,8 @@ def reset() -> None:
         _paths()[0].unlink(missing_ok=True)
 
 
-def review(adv: str) -> dict | None:
-    m = get()
+def review(adv: str, task: str | None = None) -> dict | None:
+    m = get(task) if task else get()
     if not m:
         return None
     stds = [{"text": s["text"], "source": s["source"], "hit": any(w in adv for w in s["keywords"])} for s in m["standards"]]

@@ -242,7 +242,7 @@ def grade(s, answers: dict) -> dict:
     t = task_of(s)
     g = t.grade(answers, s.standard)
     from ..mentor import review as mentor_review
-    g["mentor"] = mentor_review(str(answers.get("adv", "")))
+    g["mentor"] = mentor_review(str(answers.get("adv", "")), t.no)
     return g
 
 

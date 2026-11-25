@@ -106,3 +106,35 @@ def test_bots_finish(no):
     demo.stop()
     store.clear()
     _switch("4.1")
+
+
+@need_data
+def test_fill_other_task_in_background():
+    """本讲是 4.1 时也能把 4.4 的班级数据补齐：机器人记在 4.4 名下，互评只在 4.4 里分配；未走完的记录会被清掉重做"""
+    from app import demo, quiz
+    from app.main import _demo_api
+    _switch("4.4")
+    store.clear()
+    stale = store.create(name="05号机", pc="05号机", bot=True)      # 模拟重启前没走完的机器人
+    _switch("4.1")
+    demo.stop()
+    assert demo.ensure("4.4", 3, _demo_api())["task"] == "4.4"
+    assert store.get(stale.id) is None
+    cls = demo.config.ROSTER.get("class", "")
+    mine = lambda: [s for s in store.all_sessions(every=True) if s.cls == cls and s.task == "4.4" and s.bot]
+    want = len(demo.config.ROSTER["students"]) - 1
+    end = time.time() + 90
+    while time.time() < end and sum(1 for s in mine() if s.submitted and quiz.result(s, "post")) < want:
+        time.sleep(0.5)
+    bots = mine()
+    assert len(bots) == want and all(s.submitted for s in bots)
+    for s in bots:
+        for t in s.evals.get("peer_targets", []):
+            assert store.get(t).task == "4.4"
+    assert course.task() == "4.1" and not any(s.task == "4.4" for s in store.all_sessions())
+    demo.stop()
+    assert demo.ensure("4.4", 3, _demo_api()) is None          # 已经齐了就不再生成
+    demo.stop()
+    _switch("4.4")
+    store.clear()
+    _switch("4.1")
