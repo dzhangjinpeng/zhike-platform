@@ -76,7 +76,9 @@ async def no_stale_page(request: Request, call_next):
     """页面每次打开都向服务器确认是否有新版（未改动时只回 304，不重复下载），部署后不用强制刷新"""
     resp = await call_next(request)
     p = request.url.path
-    if not p.startswith("/api/") and not p.startswith("/vendor/"):
+    if p.startswith("/vendor/"):
+        resp.headers["Cache-Control"] = "public, max-age=2592000"   # 图表库版本固定，浏览器缓存 30 天，第二次打开不再下载
+    elif not p.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-cache"
     return resp
 

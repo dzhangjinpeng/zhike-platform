@@ -13,7 +13,7 @@
   function ready(){try{if(typeof render==="function"&&!(typeof busyInput==="function"&&busyInput()))render()}catch(e){}}
   add(["/vendor/echarts.min.js","https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"],function(){
     ready();add(["/vendor/echarts-liquidfill.min.js","https://cdn.jsdelivr.net/npm/echarts-liquidfill@3.1.0/dist/echarts-liquidfill.min.js"],ready)});
-  add(["/vendor/xlsx.full.min.js","https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"]);
+  /* Excel 底稿由服务器生成（/api/versions/…/export.xlsx），页面不再预先下载 Excel 库，省 300KB */
 })();
 </script>
 <style>
@@ -3758,7 +3758,6 @@ function exportXlsx(i){
   const s3=[["核对指标","程序标准值","学生大屏值","偏差","结果(±0.01)"]];
   ck.forEach((c,k)=>{const x=k+2;const tol=c[3]===P?0.0001:0.01;s3.push([c[0],n(c[1],c[3]),n(c[2],c[3]),f(`C${x}-B${x}`,c[2]-c[1],c[3]),{t:"s",f:`IF(ABS(D${x})<=${tol},"一致","不一致")`,v:Math.abs(c[2]-c[1])<=tol?"一致":"不一致"}])});
   const s4=[["康佳医疗采购分析 · 计算底稿说明"],[""],["大屏版本",tag],["导出时间",new Date().toLocaleString("zh-CN")],[""],["AI 应用硬约束"],["1. 计算层与 AI 层分离：本底稿全部数值由平台程序计算，单元格内保留公式，可在 Excel 中直接复核。"],["2. AI 不心算：大屏上的数字均来自本底稿，AI 只负责生成图表与选图说明。"],["3. AI 只给思路：答题板中的结论由学生依据本底稿与大屏独立填写。"],[`4. 先标风险：${K.minPass.name}合格率最低、单一省份采购集中度、交付率偏低供应商，均需在结论中如实披露。`]];
-  if(!window.XLSX){toast("Excel 组件还在加载，请稍后再试");return}
   const wb=XLSX.utils.book_new();
   const add=(rows,name,cols)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=cols.map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,name)};
   add(s1,"1_采购明细(含计算字段)",[16,28,10,9,9,10,10,12,15,12,12,12]);
