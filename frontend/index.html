@@ -1461,7 +1461,8 @@ function loadRoster(){fetch("/api/roster").then(r=>r.json()).then(j=>{if(j.stude
 loadRoster();
 /* AI 工作台数据都从后端读：/api/kb（知识库）、/api/teacher/modules（调用次数）、/api/prompts（在用提示词） */
 function aiData(key,url){
-  if(S[key]===undefined&&!S["_ld_"+key]){S["_ld_"+key]=1;fetch(url).then(r=>r.json()).then(j=>{S[key]=j;render()}).catch(()=>{S[key]=null}).finally(()=>S["_ld_"+key]=0)}
+  if(S[key]===undefined&&!S["_ld_"+key]){S["_ld_"+key]=1;fetch(url).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(j=>{S[key]=j;render()})
+    .catch(()=>{S["_er_"+key]=(S["_er_"+key]||0)+1;if(S["_er_"+key]<4)setTimeout(render,3000);else render()}).finally(()=>S["_ld_"+key]=0)}
   return S[key];
 }
 
@@ -3330,7 +3331,7 @@ const askText=(msg,def)=>askBox(msg,{title:"请输入",input:def||""});
 function tkCard(TK){
   const L=TK&&TK.tasks;
   return `<div class="card tk-card" style="margin-bottom:16px"><div class="card-h sep" style="flex-wrap:wrap;gap:8px"><h3>实训任务</h3><span class="hint">点卡片切换「本讲」，学生端刷新页面后进入对应工作台</span><span class="sp"></span>${TK?`<span class="tag b">当前：${esc(TK.current)}</span>`:""}</div>
-   <div class="card-b">${!L?`<span class="hint">读取中…</span>`:`<div class="tk-grid">${L.map(t=>`<button class="tk ${t.current?"on":""} ${t.ready?"":"off"}" data-tk="${t.no}" aria-pressed="${t.current}" title="${t.ready?"":esc(t.error)}">
+   <div class="card-b">${!L?(S._er_tkData>=4?`<span class="hint" style="color:var(--red,#d33)">实训任务读取失败，请稍后刷新页面；若一直失败，请检查服务器日志（journalctl -u zhike）。</span>`:`<span class="hint">读取中…</span>`):`<div class="tk-grid">${L.map(t=>`<button class="tk ${t.current?"on":""} ${t.ready?"":"off"}" data-tk="${t.no}" aria-pressed="${t.current}" title="${t.ready?"":esc(t.error)}">
       <div class="tk-top"><span class="tk-no">任务 ${t.no}</span>${t.current?`<span class="tk-cur"><i></i>当前本讲</span>`:""}</div>
       <b class="tk-name">${esc(t.name)}</b>
       <span class="tk-kpi">${esc(t.kpi)}</span>
