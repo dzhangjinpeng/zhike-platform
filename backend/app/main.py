@@ -70,6 +70,16 @@ class _Gzip(GZipMiddleware):
 
 app.add_middleware(_Gzip, minimum_size=1024)
 
+
+@app.middleware("http")
+async def no_stale_page(request: Request, call_next):
+    """页面每次打开都向服务器确认是否有新版（未改动时只回 304，不重复下载），部署后不用强制刷新"""
+    resp = await call_next(request)
+    p = request.url.path
+    if not p.startswith("/api/") and not p.startswith("/vendor/"):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
 WRONG_PANEL = {"ratio": "trend_ratio", "dev": "dev_table", "on": "on_avg", "min": "low_pass"}
 
 

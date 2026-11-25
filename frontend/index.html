@@ -1170,7 +1170,12 @@ async function restoreState(){
     if(st.clean){S.cleanLog=st.clean.log;S.upFiles=st.clean.files;S.case=st.clean.case;S.up=2}
     S.vers=st.versions.map(v=>({id:v.id,ver:"v"+v.no,file:v.file,time:v.time,wrong:v.wrong}));
     S.cur=S.vers.length-1;S.checked=S.vers.length?S.cur:-1;
-    if(st.msgs.length)S.msgs=[S.msgs[0]].concat(st.msgs);
+    if(st.msgs.length)S.msgs=[S.msgs[0]].concat(st.msgs.map(m=>{
+      /* 服务器存的是“（已生成 xxx.html）”文字，刷新后还原成可预览、可核对的大屏卡片 */
+      const g=m.k==="ai"&&typeof m.text==="string"&&m.text.match(/\n*（已生成 (.+?\.html)）\s*$/);
+      const i=g?S.vers.findIndex(v=>v.file===g[1]):-1;
+      return i<0?m:Object.assign({},m,{text:m.text.slice(0,g.index),file:i});
+    }));
     S.integrity=st.integrity;
     if(st.answers)S.bd=Object.assign({},S.bd,st.answers);
     if(st.task&&st.task!=="4.1"){if(st.spec&&S.task&&S.task.task===st.task)S.task.spec=Object.assign({},S.task.spec,st.spec)}
